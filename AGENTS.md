@@ -2,6 +2,17 @@
 
 File này là hướng dẫn chuẩn cho bất kỳ AI Agent nào (Gemini, Codex, Claude Code, Copilot, Cursor...) tham gia phát triển, sửa lỗi, tối ưu hoặc thiết kế lại giao diện cho **MAI**.
 
+## 0. Bộ Skill tích hợp sẵn trong dự án (BẮT BUỘC ĐỌC THEO TÁC VỤ)
+
+Mọi AI Agent trước khi thực hiện công việc chuyên môn hãy đọc đúng skill tương ứng trong `.agents/skills/`:
+
+| Tác vụ | Skill nội bộ (có sẵn trong repo) | Skill cộng đồng khuyến nghị (`scripts/install-skills.sh`) |
+| :--- | :--- | :--- |
+| Thiết kế & code giao diện Compose / Material 3 | [`.agents/skills/mai-compose-ui/SKILL.md`](.agents/skills/mai-compose-ui/SKILL.md) | `ui-ux-pro-max`, `frontend-design`, `modern-jetpack-compose` |
+| Animation, Spring, Voice Orb, AGSL/Canvas 60–120fps | [`.agents/skills/mai-motion-animation/SKILL.md`](.agents/skills/mai-motion-animation/SKILL.md) | `ui-animation` |
+| Tư duy & đề xuất tính năng tiện ích mới | [`.agents/skills/mai-product-ideation/SKILL.md`](.agents/skills/mai-product-ideation/SKILL.md) | `brainstorming` (`obra/superpowers`) |
+| Lõi điều khiển Zero-ADB Accessibility & Safety | [`.agents/skills/mai-accessibility-engine/SKILL.md`](.agents/skills/mai-accessibility-engine/SKILL.md) | — |
+
 ## 1. Bất biến kiến trúc (KHÔNG ĐƯỢC VI PHẠM)
 
 1. **Zero-Dependency tuyệt đối:** Ứng dụng phải chạy hoàn chỉnh chỉ bằng 1 file `.apk`. Cấm đưa vào bất kỳ phụ thuộc nào yêu cầu Root, Shizuku, Wireless ADB hoặc máy tính.
