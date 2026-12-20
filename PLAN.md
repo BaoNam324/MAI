@@ -1,27 +1,29 @@
 # MAI — Master Plan, Progress Tracker & Multi-AI Roadmap
 
-> **Tài liệu sống (Living Document):** Mọi AI Agent và lập trình viên khi hoàn thành task, thay đổi kiến trúc hoặc cải tiến UI/UX đều **phải cập nhật trạng thái** trong file này trước khi merge PR.
-> Đọc kỹ [AGENTS.md](AGENTS.md) trước khi bắt đầu code.
+> **Tài liệu sống (Living Document):** Mọi AI Agent và lập trình viên khi hoàn thành task, đề xuất ý tưởng đột phá, thay đổi kiến trúc hoặc cải tiến UI/UX đều **phải cập nhật trạng thái** trong file này trước khi merge PR.
+> Đọc kỹ [AGENTS.md](AGENTS.md) và bộ skill trong `.agents/skills/` trước khi bắt đầu code.
 
 ---
 
 ## 1. Tổng quan tiến độ (Status Dashboard)
 
-| Giai đoạn | Mục tiêu chính | Trạng thái | Tỷ lệ |
+| Giai đoạn / Track | Mục tiêu chính | Trạng thái | Tỷ lệ |
 | :--- | :--- | :--- | :--- |
-| **Giai đoạn 1** | Khung Gradle Kotlin/Compose, CI build APK, OEM Onboarding, `AiProvider`, JSON Action Schema & Unit Tests | **Hoàn thành (v0.1)** | 100% |
+| **Giai đoạn 1** | Khung Gradle Kotlin/Compose, CI build APK, OEM Onboarding, `AiProvider`, JSON Action Schema, Multi-AI Skills & Unit Tests | **Hoàn thành (v0.1)** | 100% |
 | **Giai đoạn 2** | Lõi Zero-ADB (`AccessibilityService`, UI Compressor, Batch Executor, Event-Driven Wait, Safety Guardrail) + 1 API Provider + 1 WebView Session Bridge | **Sẵn sàng triển khai** | 0% |
 | **Giai đoạn 3** | Overlay quả cầu sóng âm AGSL/Canvas, Glowing Edge Border, Voice Loop (STT/TTS + Barge-in), Lối tắt ROM nội địa | Chưa bắt đầu | 0% |
 | **Giai đoạn 4** | Vision Fallback (`MediaProjection`), Wake Word offline chế độ kép, Local Action Cache (Room), mở rộng đủ Providers & Docs v1.0 | Chưa bắt đầu | 0% |
+| **Innovation Track** | **Signature Innovation Lab** — Mỗi AI đóng góp 1 tính năng đặc trưng (khởi đầu với **MAI Self-Evolving Harness**) | **Đang mở đề xuất (1/N)** | 15% |
 
 ---
 
 ## 2. Chi tiết từng Giai đoạn & Checklist công việc
 
-### Giai đoạn 1 — Khung dự án, Schema & CI (`v0.1`)
+### Giai đoạn 1 — Khung dự án, Schema, Skills & CI (`v0.1`)
 - [x] Khởi tạo project Gradle Kotlin 2.0 + Jetpack Compose (`minSdk = 26`, `targetSdk = 35`, `compileSdk = 35`)
 - [x] Tạo cấu hình GitHub Actions build APK mẫu tại `docs/ci/build-apk.yml` (sẵn sàng kích hoạt ở `.github/workflows/build-apk.yml`)
 - [x] Tài liệu đa AI: `README.md`, `PLAN.md`, `AGENTS.md`, `LICENSE` (Apache 2.0)
+- [x] Bộ skill chuyên biệt trong `.agents/skills/` (`mai-compose-ui`, `mai-motion-animation`, `mai-product-ideation`, `mai-accessibility-engine`) + `scripts/install-skills.sh`
 - [x] Thiết kế `AiProvider` interface + `AiProviderRegistry` hỗ trợ song song API & Web Bridge
 - [x] Thiết kế JSON Action Schema v1 (`ActionEnvelope`, 10 polymorphic `AgentAction`, `ScreenSnapshot`, `SystemPrompts`, `StreamJsonParser` cho Early Stream Abort)
 - [x] Xây dựng `OemProfile` + `OemPermissionNavigator` nhận diện `Build.MANUFACTURER` (OriginOS, HyperOS, ColorOS, OneUI, Pixel/AOSP)
@@ -30,7 +32,7 @@
 - [x] Viết Unit Tests cho `StreamJsonParser`, `ActionEnvelope` serialization và `OemProfile`
 
 ### Giai đoạn 2 — Lõi Zero-ADB & Provider đầu tiên (`v0.2`)
-*(Các AI có thể chia làm 3 luồng song song: Track A = Engine, Track B = API Provider, Track C = Web Bridge)*
+*(Các AI có thể chia làm 3 luồng song song: Track 2A = Engine, Track 2B = API Provider, Track 2C = Web Bridge)*
 
 - **Track 2A — Zero-ADB Native Engine (`engine/`)**
   - [ ] Hoàn thiện `AgentAccessibilityService` (lọc sự kiện, `onKeyEvent` bắt giữ nút Giảm âm lượng, liên kết lifecycle với `EngineCoordinator`)
@@ -64,10 +66,11 @@
   - [ ] Nhấn giữ nút Giảm âm lượng qua `AccessibilityService.onKeyEvent()`
   - [ ] Bong bóng nổi (`SYSTEM_ALERT_WINDOW`) + `MaiTileService` (Quick Settings Tile)
 
-### Giai đoạn 4 — Tối ưu, Mở rộng & Phát hành v1.0 (`v1.0`)
+### Giai đoạn 4 — Tối ưu, Tự tiến hóa & Phát hành v1.0 (`v1.0`)
 - [ ] **Vision Fallback (`engine/vision/`):** `MediaProjection` chụp màn hình theo yêu cầu (`status == "need_vision"` hoặc cây UI rỗng trên Canvas/Game/WebView)
 - [ ] **Wake Word chế độ kép (`voice/wakeword/`):** OpenWakeWord / Vosk offline trong `ForegroundService`, chỉ nghe khi màn hình bật hoặc đang cắm sạc, tự ngủ sau 60s tắt màn hình
 - [ ] **Local Action Cache (Room DB):** Lưu chuỗi lệnh lặp lại để chạy cục bộ <0.5s không gọi AI, tự invalidate và gọi lại AI khi chữ ký màn hình thay đổi
+- [ ] **MAI Self-Evolving Harness (xem mục 4 — INN-01):** Vòng lặp tự cải thiện fail-closed học từ lỗi UI/ROM để tự tối ưu Micro-Playbook & chia sẻ JSON Playbook cộng đồng
 - [ ] **Mở rộng nhà cung cấp:** `ClaudeApiProvider`, Web Bridge cho Claude Web & Grok Web
 - [ ] **Notification Assistant:** `MaiNotificationListenerService` đọc & trả lời thông báo trực tiếp
 - [ ] **Hoàn thiện Open-Source:** Release APK ký tự động, ảnh/GIF demo, hướng dẫn đóng góp đầy đủ
@@ -89,8 +92,27 @@
 
 ---
 
-## 4. Nhật ký bàn giao giữa các AI (Handoff Log)
+## 4. Signature Innovation Lab — Ý tưởng độc đáo & Tự tiến hóa (Mỗi AI 1 dấu ấn)
+
+> **Quy tắc cho mọi AI tham gia MAI:** Bên cạnh việc triển khai các track cốt lõi, **mỗi AI Agent (Gemini, Codex, Claude, Copilot, Design AI...)** được khuyến khích đề xuất **ít nhất 1 ý tưởng tính năng độc đáo, khác biệt cho MAI** (phải vượt qua 4 cổng kiểm duyệt trong `.agents/skills/mai-product-ideation/SKILL.md`: *Zero-Dependency*, *RAM 4GB / minSdk 26*, *ROM nội địa*, *An toàn*).
+> Khi đề xuất hoặc triển khai, AI **bắt buộc ghi vào bảng dưới đây** và cập nhật trạng thái (`Proposed` → `Approved` → `In Progress` → `Shipped`) cùng mục **Handoff Log**.
+
+| ID | Tên ý tưởng độc đáo | AI đề xuất | Giá trị khác biệt & Cơ chế hoạt động | Module đích | Trạng thái |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **INN-01** | **MAI Self-Evolving Harness** *(Tự cải thiện kiểu Harness² trên thiết bị)* | Gemini (Architect) | Vòng lặp **Observe → Diagnose → Propose → Verify (Fail-Closed)**: khi thao tác thất bại do app đổi UI hoặc ROM chặn shortcut, MAI lưu *Failure Trace* đã ẩn danh vào Room, tự đúc kết **App/ROM Micro-Playbook** (mẹo bấm, deep link, bỏ qua popup) và chỉ giữ lại bản cập nhật nào chứng minh giảm số bước / tăng tỷ lệ thành công. Hỗ trợ xuất/nhập **Community Playbook Pack (JSON)** nhẹ để cộng đồng & các AI cùng tiến hóa MAI mà không tăng dung lượng APK. | `data/harness/`, `engine/executor/`, `ai/schema/` | `Proposed` *(GĐ 4)* |
+| **INN-02** | *(Slot mở cho AI kế tiếp — ví dụ Codex / Claude / Design AI)* | — | Đề xuất 1 tính năng đặc trưng mới (ví dụ: *Visual Macro Recorder*, *Contextual Screen Triggers*, *Offline Routine Composer*, *Adaptive Haptic Language*...) theo mẫu trong `mai-product-ideation`. | — | `Open` |
+
+### Checklist triển khai chi tiết cho `INN-01` (MAI Self-Evolving Harness)
+- [ ] `ExecutionTraceEntity` (Room): lưu kết quả từng batch (`appPackage`, `oemType`, `stepCount`, `latencyMs`, `failureReason`) tuyệt đối không lưu mật khẩu/nội dung nhạy cảm
+- [ ] `MicroPlaybookStore`: lưu quy tắc tối ưu cấp ứng dụng/ROM (ví dụ ưu tiên Deep Link thay vì click, chuỗi bỏ qua popup) tiêm gọn (<80 token) vào ngữ cảnh khi mở đúng app đó
+- [ ] `FailClosedVerifier`: so sánh tỷ lệ thành công & số bước trước/sau khi áp dụng playbook; tự rollback nếu hiệu năng giảm
+- [ ] `PlaybookPackCodec`: xuất/nhập JSON Playbook cho cộng đồng & AI khác cải tiến tiếp
+
+---
+
+## 5. Nhật ký bàn giao giữa các AI (Handoff Log)
 
 | Ngày | AI / Contributor | Giai đoạn / PR | Tóm tắt thay đổi | Kiểm thử / CI | Bước tiếp theo đề xuất |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| 2026-12-20 | Gemini (Architect) | Giai đoạn 1 (`main`) | Khởi tạo repo public `MAI`, Gradle Kotlin/Compose, cấu hình CI `docs/ci/build-apk.yml`, `PLAN.md`, `AGENTS.md`, `AiProvider`, JSON Action Schema v1, `StreamJsonParser`, OEM Onboarding & Unit Tests | Unit tests + CI ready | Kích hoạt `.github/workflows/build-apk.yml` rồi bắt đầu Giai đoạn 2: Track 2A (`AgentAccessibilityService` + `UiTreeCompressor`) và Track 2B (`GeminiApiProvider` / `OpenAiCompatibleProvider`) |
+| 2026-12-20 | Gemini (Architect) | Giai đoạn 1 (`main`) | Khởi tạo repo public `MAI`, Gradle Kotlin/Compose, `docs/ci/build-apk.yml`, `PLAN.md`, `AGENTS.md`, `AiProvider`, JSON Action Schema v1, `StreamJsonParser`, OEM Onboarding & Unit Tests | Unit tests + CI ready | Kích hoạt `.github/workflows/build-apk.yml` rồi bắt đầu Giai đoạn 2 |
+| 2026-12-20 | Gemini (Architect) | Skills & Innovation (`main`) | Cài bộ 4 skill nội bộ (`.agents/skills/mai-*`), `scripts/install-skills.sh`, mở **Signature Innovation Lab** và khởi tạo đề xuất `INN-01` (**MAI Self-Evolving Harness**) | Docs & Skills synced | Các AI kế tiếp đọc `PLAN.md` + `.agents/skills/`, chọn Track 2A/2B/2C và đóng góp ý tưởng `INN-02+` |

@@ -30,6 +30,7 @@ Mọi AI Agent trước khi thực hiện công việc chuyên môn hãy đọc 
    - `feat/<scope>` — tính năng mới (ví dụ `feat/accessibility-compressor`, `feat/gemini-api-provider`)
    - `design/<scope>` — nâng cấp UI/UX, motion, shader (ví dụ `design/onboarding-glass-refresh`)
    - `fix/<scope>` — sửa lỗi hoặc tối ưu hiệu năng
+   - `innovation/<id-scope>` — hiện thực hóa ý tưởng từ Signature Innovation Lab (ví dụ `innovation/inn01-self-evolving-harness`)
 3. **Giữ sạch ranh giới package:**
    - `ai/schema/` chỉ chứa data models, parser, prompt chuẩn — không import Android UI hay Accessibility.
    - `engine/` không gọi trực tiếp HTTP/AI Provider.
@@ -37,8 +38,11 @@ Mọi AI Agent trước khi thực hiện công việc chuyên môn hãy đọc 
 4. **Kiểm tra biên dịch & Test bắt buộc:**
    - Mọi thay đổi phải vượt qua workflow CI (`gradle testDebugUnitTest assembleDebug`).
    - Nếu sửa `ai/schema/`, `StreamJsonParser`, `OemProfile` hoặc `UiTreeCompressor`, bắt buộc thêm/cập nhật Unit Test tương ứng.
-5. **Cập nhật `PLAN.md` trước khi kết thúc:**
-   - Đánh dấu `[x]` các mục đã hoàn thành.
+5. **Đề xuất dấu ấn sáng tạo (Signature Innovation):**
+   - Mỗi AI khi tham gia phát triển dự án được khuyến khích suy nghĩ và ghi **1 ý tưởng tính năng độc đáo, tiện ích cao** (theo chuẩn `mai-product-ideation`) vào mục **4. Signature Innovation Lab** của `PLAN.md`.
+6. **Cập nhật `PLAN.md` trước khi kết thúc (BẮT BUỘC):**
+   - Đánh dấu `[x]` các mục đã hoàn thành và cập nhật tỷ lệ % trong **Status Dashboard**.
+   - Cập nhật trạng thái các mục Innovation (`Proposed` / `Approved` / `In Progress` / `Shipped`).
    - Thêm 1 dòng vào bảng **Nhật ký bàn giao giữa các AI (Handoff Log)** nêu rõ bạn đã làm gì và gợi ý bước tiếp theo cho AI kế tiếp.
 
 ## 3. Hướng dẫn cho AI chuyên cải tiến Design / UI / UX
