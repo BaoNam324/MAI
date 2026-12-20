@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">MAI</string>
+    <string name="accessibility_service_label">MAI Zero-ADB Engine</string>
+    <string name="accessibility_service_description">Cho phép MAI đọc cấu trúc màn hình và thực thi thao tác điều khiển điện thoại trực tiếp không cần Root hay ADB.</string>
+</resources>
