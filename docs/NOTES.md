@@ -1,0 +1,79 @@
+# MAI — Technical Field Notes & Creative Freedom Charter
+
+> **Hiến chương tự do sáng tạo cho mọi AI Agent:**
+> Tài liệu này là **bản đồ địa hình** giúp các AI nắm nhanh các bẫy thực tế của Android/ROM/Accessibility/WebView để không mất thời gian dò lại từ đầu — **KHÔNG phải khung sắt giới hạn tư duy**.
+> Miễn là bạn tôn trọng 5 bất biến cốt lõi trong `AGENTS.md` (*Zero-Dependency*, *API 26–35*, *RAM 4GB / 60–120fps*, *Safety Guardrails*, *UX phẳng không phân nhánh rối*), bạn có **toàn quyền sáng tạo**: cải tiến kiến trúc, phát minh cơ chế nén UI mới, nâng cấp hiệu ứng/shader, tối ưu luồng tương tác hoặc nghĩ ra bất kỳ tính năng đặc biệt nào làm MAI xuất sắc hơn. Khi bạn tìm ra giải pháp tốt hơn ghi chú ở đây, hãy cập nhật thẳng vào file này cho các AI sau.
+
+---
+
+## 1. Ghi chú thực chiến về ROM nội địa Trung & Android 13–15
+
+1. **Android 13+ "Restricted Settings" khi cài file `.apk` ngoài (Sideload):**
+   - Khi người dùng cài `.apk` trực tiếp từ GitHub Actions (không qua Play Store), Android 13+ sẽ khóa công tắc bật *Accessibility* và *Notification Listener* với thông báo *"Restricted setting"*.
+   - **Hướng dẫn cần có trong Onboarding:** Nhắc người dùng vào *Thông tin ứng dụng (App Info) → biểu tượng 3 chấm góc trên phải → Cho phép cài đặt bị hạn chế (Allow restricted settings)*, sau đó quay lại bật Trợ năng.
+2. **OriginOS (iQOO / vivo):**
+   - Rất mạnh tay đóng dịch vụ chạy nền nếu không bật **Tự khởi chạy (Autostart)** và **Tiêu thụ pin nền cao (High background power consumption)** trong iManager.
+   - Ẩn mục chọn trợ lý mặc định (`ASSIST`) trên nhiều bản ROM nội địa → ưu tiên hỗ trợ gọi qua **Smart Sidebar** (Activity trong suốt), **nhấn giữ nút Giảm âm lượng** và **Quick Settings Tile**.
+3. **HyperOS / MIUI (Xiaomi / Redmi / POCO):**
+   - Ngoài *Autostart* và *Không hạn chế pin*, cần thêm quyền **"Hiển thị cửa sổ pop-up khi chạy nền" (Display pop-up windows while running in the background)** để MAI có thể bật Activity/Intent từ trạng thái nền.
+4. **ColorOS / Realme UI / OxygenOS (OPPO / Realme / OnePlus):**
+   - Nên nhắc người dùng khóa thẻ MAI trong trình đa nhiệm (Recents Lock) để hệ thống không dọn tiến trình khi dọn RAM.
+
+---
+
+## 2. Ghi chú kỹ thuật cho Lõi Zero-ADB (`engine/`)
+
+1. **Lọc bỏ cửa sổ của chính MAI khi nén cây UI:**
+   - Khi MAI hiển thị nút Emergency Stop, thanh trạng thái nổi hoặc quả cầu sóng âm (`TYPE_ACCESSIBILITY_OVERLAY` / `SYSTEM_ALERT_WINDOW`), `AccessibilityService.windows` sẽ chứa cả cửa sổ của chính MAI.
+   - `UiTreeCompressor` **bắt buộc bỏ qua** mọi window có `root.packageName == context.packageName` (trừ khi người dùng đang cố tình tương tác trong chính app MAI) để tránh AI tự bấm vào overlay của mình.
+2. **Chiến lược `ACTION_SET_TEXT` & tiếng Việt có dấu:**
+   - `ACTION_SET_TEXT` với `ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE` hỗ trợ hoàn hảo Unicode/tiếng Việt có dấu và chạy <5ms.
+   - **Bẫy thực tế:** Một số ô nhập liệu custom (WebView, Flutter, React Native, game) từ chối `ACTION_SET_TEXT`. Khi `performAction(ACTION_SET_TEXT)` trả `false`, fallback sạch là: focus node → lưu tạm nội dung clipboard cũ → đặt text vào `ClipboardManager` → gửi `ACTION_PASTE` → khôi phục clipboard cũ.
+3. **Tọa độ chuẩn hóa `0..1000` & `dispatchGesture()`:**
+   - Luôn chuyển đổi tọa độ `0..1000` sang pixel thực bằng `WindowMetrics` (API 30+) hoặc `DisplayMetrics` (API 26–29) tính đủ kích thước màn hình thật (bao gồm status bar / navigation bar / camera cutout).
+   - `GestureDescription.StrokeDescription` phải có `duration >= 1L` (tối ưu `20–30ms` cho tap, `160–220ms` cho swipe) và tránh tọa độ âm hoặc vượt biên màn hình (sẽ ném `IllegalArgumentException`).
+4. **Chống stale Node ID (`snapshot_gen`):**
+   - Mỗi lần `UiTreeCompressor` chụp cây UI mới, tăng `generation++` và lưu `Map<Int, NodeRef>` (gồm `AccessibilityNodeInfo` hoặc đường dẫn/bounds dự phòng + tọa độ tâm chuẩn hóa).
+   - Nếu `ActionEnvelope.gen` lệch quá nhiều hoặc `node.refresh()` trả `false`, tự động fallback sang tọa độ tâm hoặc yêu cầu re-snapshot thay vì bấm nhầm nút.
+5. **Event-Driven Wait thông minh:**
+   - Không dùng `delay(2000)` cứng giữa các bước. Lắng nghe `TYPE_WINDOW_STATE_CHANGED` (đổi màn hình/app) và `TYPE_WINDOW_CONTENT_CHANGED` (cập nhật nội dung), kết hợp debounce `~250ms` và trần `timeout_ms` để chạy mượt mà không bị treo.
+
+---
+
+## 3. Ghi chú cho Web Account Session Bridge (`ai/web/`)
+
+1. **Bền vững phiên đăng nhập:** Bật `CookieManager.getInstance().setAcceptCookie(true)`, `setAcceptThirdPartyCookies(webView, true)`, `domStorageEnabled = true`, và gọi `CookieManager.getInstance().flush()` ngay sau khi người dùng đăng nhập xong.
+2. **Tránh selector CSS dễ gãy:** Các trang Gemini Web / ChatGPT Web / Claude Web / Grok Web thường đổi tên class CSS ngẫu nhiên (obfuscated). Luôn ưu tiên selector ngữ nghĩa (`textarea`, `[contenteditable="true"]`, `button[aria-label]`, `role="textbox"`, `[data-testid]`) kết hợp chiến lược fallback đa tầng.
+3. **Phát hiện AI trả lời xong:** Kết hợp `MutationObserver` theo dõi node phản hồi mới nhất với bộ đếm ổn định (ví dụ text không đổi trong `600–900ms` + nút "Stop generating" biến mất) và đưa từng chunk mới qua `StreamJsonParser` để kích hoạt **Early Stream Abort** ngay khi khối JSON khép kín.
+4. **Tôn trọng người dùng & chống khóa tài khoản:** Luôn cho phép người dùng tự đăng nhập trong WebView hiển thị thật (xử lý CAPTCHA/2FA tự nhiên); không giả mạo hành vi spam tốc độ máy móc.
+
+---
+
+## 4. Ghi chú cho Giọng nói, Wake Word & Pin (`voice/`)
+
+1. **STT tiếng Việt miễn phí:** `SpeechRecognizer` mặc định hoạt động tốt trên máy có Google Speech Services; trên máy ROM nội địa không có GMS, cần kiểm tra `SpeechRecognizer.isRecognitionAvailable(context)` và báo nhẹ/fallback sang nhập chữ hoặc engine offline (Vosk) thay vì crash.
+2. **Barge-in tức thì:** Khi người dùng chạm vào quả cầu sóng âm lúc MAI đang nói TTS, phải gọi `tts.stop()` / dừng `MediaPlayer` ngay trong <50ms, rung Haptic xác nhận nhẹ và mở mic liền mạch.
+3. **Wake Word tiết kiệm pin (Chế độ kép):**
+   - Đăng ký `BroadcastReceiver` nghe `ACTION_SCREEN_ON`, `ACTION_SCREEN_OFF`, `ACTION_POWER_CONNECTED`, `ACTION_POWER_DISCONNECTED`.
+   - Khi màn hình tắt và **không cắm sạc**, đặt timer 60 giây rồi tạm dừng thu âm hoàn toàn; bật lại ngay khi mở sáng màn hình hoặc cắm sạc.
+
+---
+
+## 5. Ghi chú cho Giao diện, Settings & Tối ưu RAM 4GB (`ui/`, `overlay/`)
+
+1. **Cài đặt đầy đủ nhưng phẳng (Flat Settings Hub):**
+   - Mọi tùy chỉnh của một AI Agent (Provider API/Web Bridge, Model, giọng nói/TTS, Wake Word, lối tắt kích hoạt, Safety Guardrails, trạng thái quyền OEM, quản lý Playbook/Cache) đều nên truy cập được từ **nút Cài đặt** ngay màn hình chính.
+   - Gom nhóm theo thẻ rõ ràng trên 1 trang cuộn mượt (hoặc bottom sheet gọn), tối đa 2 tầng — tuyệt đối tránh cây menu sâu nhiều nhánh.
+2. **Hiệu năng 60–120fps trên máy RAM 4GB:**
+   - Không chạy `Modifier.blur()` toàn màn hình liên tục trên API 26–32.
+   - Mọi ảnh chụp Vision Fallback (`MediaProjection`) nên thu nhỏ cạnh dài về `<= 1080px` và nén JPEG/WebP chất lượng `70–80%` trên `Dispatchers.Default`, giải phóng `Bitmap` ngay sau khi gửi.
+
+---
+
+## 6. Không gian mở cho sáng tạo của AI
+
+Các hướng gợi mở (chỉ là ví dụ, AI hoàn toàn có thể nghĩ ra hướng khác táo bạo hơn):
+- **Tự tiến hóa kiểu Harness² (`INN-01`):** Học từ lỗi thực tế để sinh *Micro-Playbook* tối ưu theo từng app/ROM.
+- **Tương tác ngữ cảnh tức thì:** Nhận diện nhanh nội dung đang mở trên màn hình để gợi ý 1–2 chip hành động hữu ích nhất mà không làm rối giao diện.
+- **Học thói quen 1 chạm:** Biến 1 chuỗi thao tác người dùng hay làm thành lệnh giọng nói ngắn chạy cục bộ <0.5s.
+- **Ngôn ngữ ánh sáng & Haptic tinh tế:** Biểu đạt trạng thái *Đang nghe → Đang suy nghĩ → Đang điều khiển → Chờ xác nhận an toàn* bằng chuyển động và độ rung tinh tế giúp người dùng luôn cảm thấy an tâm và kiểm soát hoàn toàn thiết bị.
