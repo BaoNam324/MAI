@@ -1,0 +1,3 @@
+-keepattributes *Annotation*, InnerClasses
+-keep class com.mai.agent.ai.schema.** { *; }
+-keepclassmembers class com.mai.agent.ai.schema.** { *; }
