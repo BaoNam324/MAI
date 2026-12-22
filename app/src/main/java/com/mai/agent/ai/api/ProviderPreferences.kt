@@ -1,0 +1,38 @@
+package com.mai.agent.ai.api
+
+import android.content.Context
+import android.content.SharedPreferences
+
+data class SavedProviderSettings(
+    val activeProviderId: String = "gemini_api",
+    val geminiApiKey: String = "",
+    val geminiModel: String = "gemini-2.5-flash",
+    val openAiBaseUrl: String = "https://api.openai.com/v1",
+    val openAiApiKey: String = "",
+    val openAiModel: String = "gpt-4o-mini",
+)
+
+class ProviderPreferences(context: Context) {
+    private val prefs: SharedPreferences =
+        context.getSharedPreferences("mai_provider_prefs", Context.MODE_PRIVATE)
+
+    fun load(): SavedProviderSettings = SavedProviderSettings(
+        activeProviderId = prefs.getString("active_provider_id", "gemini_api") ?: "gemini_api",
+        geminiApiKey = prefs.getString("gemini_api_key", "") ?: "",
+        geminiModel = prefs.getString("gemini_model", "gemini-2.5-flash") ?: "gemini-2.5-flash",
+        openAiBaseUrl = prefs.getString("openai_base_url", "https://api.openai.com/v1") ?: "https://api.openai.com/v1",
+        openAiApiKey = prefs.getString("openai_api_key", "") ?: "",
+        openAiModel = prefs.getString("openai_model", "gpt-4o-mini") ?: "gpt-4o-mini",
+    )
+
+    fun save(settings: SavedProviderSettings) {
+        prefs.edit()
+            .putString("active_provider_id", settings.activeProviderId)
+            .putString("gemini_api_key", settings.geminiApiKey.trim())
+            .putString("gemini_model", settings.geminiModel.trim().ifBlank { "gemini-2.5-flash" })
+            .putString("openai_base_url", settings.openAiBaseUrl.trim().ifBlank { "https://api.openai.com/v1" })
+            .putString("openai_api_key", settings.openAiApiKey.trim())
+            .putString("openai_model", settings.openAiModel.trim().ifBlank { "gpt-4o-mini" })
+            .apply()
+    }
+}

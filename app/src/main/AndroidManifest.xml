@@ -37,6 +37,10 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".ai.web.WebLoginActivity"
+            android:exported="false" />
+
         <service
             android:name=".engine.accessibility.AgentAccessibilityService"
             android:exported="false"

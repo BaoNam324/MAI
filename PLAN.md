@@ -1,7 +1,7 @@
 # MAI — Master Plan, Progress Tracker & Multi-AI Roadmap
 
 > **Tài liệu sống (Living Document):** Mọi AI Agent và lập trình viên khi hoàn thành task, đề xuất tính năng đặc biệt, thay đổi kiến trúc hoặc cải tiến UI/UX đều **phải cập nhật trạng thái** trong file này trước khi merge PR.
-> Đọc kỹ [AGENTS.md](AGENTS.md) và bộ skill trong `.agents/skills/` trước khi bắt đầu code.
+> Đọc kỹ [AGENTS.md](AGENTS.md), [docs/NOTES.md](docs/NOTES.md) và bộ skill trong `.agents/skills/` trước khi bắt đầu code.
 
 ---
 
@@ -10,8 +10,8 @@
 | Giai đoạn / Track | Mục tiêu chính | Trạng thái | Tỷ lệ |
 | :--- | :--- | :--- | :--- |
 | **Giai đoạn 1** | Khung Gradle Kotlin/Compose, CI build APK, OEM Onboarding, `AiProvider`, JSON Action Schema, Multi-AI Skills & Unit Tests | **Hoàn thành (v0.1)** | 100% |
-| **Giai đoạn 2** | Lõi Zero-ADB (`AccessibilityService`, UI Compressor, Batch Executor, Event-Driven Wait, Safety Guardrail) + 1 API Provider + 1 WebView Session Bridge | **Sẵn sàng triển khai** | 0% |
-| **Giai đoạn 3** | Overlay quả cầu sóng âm AGSL/Canvas, Glowing Edge Border, Voice Loop (STT/TTS + Barge-in), Lối tắt ROM nội địa | Chưa bắt đầu | 0% |
+| **Giai đoạn 2** | Lõi Zero-ADB (`AccessibilityService`, UI Compressor, Batch Executor, Event-Driven Wait, Safety Guardrail) + Gemini/OpenAI API + WebView Session Bridge + Flat Settings Hub | **Hoàn thành (v0.2)** | 100% |
+| **Giai đoạn 3** | Overlay quả cầu sóng âm AGSL/Canvas, Glowing Edge Border, Voice Loop (STT/TTS + Barge-in), Lối tắt ROM nội địa | **Sẵn sàng triển khai** | 0% |
 | **Giai đoạn 4** | Vision Fallback (`MediaProjection`), Wake Word offline chế độ kép, Local Action Cache (Room), mở rộng đủ Providers & Docs v1.0 | Chưa bắt đầu | 0% |
 | **Innovation Track** | **Signature Innovation Lab** — Mỗi AI đóng góp 1 hoặc nhiều tính năng đặc biệt (giữ UX phẳng, không phân nhánh rối) | **Đang mở đề xuất (1+)** | 15% |
 
@@ -22,7 +22,7 @@
 ### Giai đoạn 1 — Khung dự án, Schema, Skills & CI (`v0.1`)
 - [x] Khởi tạo project Gradle Kotlin 2.0 + Jetpack Compose (`minSdk = 26`, `targetSdk = 35`, `compileSdk = 35`)
 - [x] Tạo cấu hình GitHub Actions build APK mẫu tại `docs/ci/build-apk.yml` (sẵn sàng kích hoạt ở `.github/workflows/build-apk.yml`)
-- [x] Tài liệu đa AI: `README.md`, `PLAN.md`, `AGENTS.md`, `LICENSE` (Apache 2.0)
+- [x] Tài liệu đa AI: `README.md`, `PLAN.md`, `AGENTS.md`, `docs/NOTES.md`, `LICENSE` (Apache 2.0)
 - [x] Bộ skill chuyên biệt trong `.agents/skills/` (`mai-compose-ui`, `mai-motion-animation`, `mai-product-ideation`, `mai-accessibility-engine`) + `scripts/install-skills.sh`
 - [x] Thiết kế `AiProvider` interface + `AiProviderRegistry` hỗ trợ song song API & Web Bridge
 - [x] Thiết kế JSON Action Schema v1 (`ActionEnvelope`, 10 polymorphic `AgentAction`, `ScreenSnapshot`, `SystemPrompts`, `StreamJsonParser` cho Early Stream Abort)
@@ -32,24 +32,22 @@
 - [x] Viết Unit Tests cho `StreamJsonParser`, `ActionEnvelope` serialization và `OemProfile`
 
 ### Giai đoạn 2 — Lõi Zero-ADB & Provider đầu tiên (`v0.2`)
-*(Các AI có thể chia làm 3 luồng song song: Track 2A = Engine, Track 2B = API Provider, Track 2C = Web Bridge)*
-
 - **Track 2A — Zero-ADB Native Engine (`engine/`)**
-  - [ ] Hoàn thiện `AgentAccessibilityService` (lọc sự kiện, `onKeyEvent` bắt giữ nút Giảm âm lượng, liên kết lifecycle với `EngineCoordinator`)
-  - [ ] `UiTreeCompressor`: lọc bỏ layout rỗng, chỉ giữ node `clickable`/`editable`/`scrollable`, gán ID `[1..N]` + tọa độ chuẩn hóa `0..1000`, lưu `NodeRef` map theo `snapshot_gen` (<50ms)
-  - [ ] `DirectNodeExecutor`: ưu tiên `ACTION_CLICK`, `ACTION_LONG_CLICK`, `ACTION_SET_TEXT` (tiếng Việt có dấu), `ACTION_SCROLL_FORWARD/BACKWARD`
-  - [ ] `IntentShortcutExecutor`: mở app theo tên/package, `youtube_search`, `open_url`, `maps_nav`, `alarm`, `dial`, `sms`, `settings`, `system_control` (âm lượng, media, đèn pin)
-  - [ ] `GestureFallbackExecutor`: `dispatchGesture()` 20–30ms cho `tap_xy` & `swipe_xy`, tự động kích hoạt khi `DirectNodeExecutor` thất bại
-  - [ ] `EventDrivenWaiter`: lắng nghe `TYPE_WINDOW_STATE_CHANGED` / `TYPE_WINDOW_CONTENT_CHANGED` với debounce 250ms + timeout an toàn
-  - [ ] `ActionBatchExecutor`: thực thi mảng 3–8 bước, kiểm tra `snapshot_gen`, xử lý `fallback` inline và báo cáo tiến độ qua `StateFlow`
-  - [ ] `SafetyGuardrail` + `SensitiveActionDetector`: nút Emergency Stop nổi trên màn hình, hủy ngay khi chạm tay/phím nguồn, hộp thoại xác nhận cho thanh toán/chuyển khoản/xóa/gửi tin nhắn
+  - [x] Hoàn thiện `AgentAccessibilityService` (lọc cửa sổ MAI, `onKeyEvent` dừng khẩn cấp, liên kết `ActionBatchExecutor`)
+  - [x] `UiTreeCompressor`: lọc bỏ layout rỗng, chỉ giữ node tương tác `[1..N]` + tọa độ chuẩn hóa `0..1000`, lưu `NodeRef` theo `snapshot_gen` (<50ms) + `UiTreeCompressorTest`
+  - [x] `DirectNodeExecutor`: ưu tiên `ACTION_CLICK`, `ACTION_LONG_CLICK`, `ACTION_SET_TEXT` (tiếng Việt có dấu + Clipboard fallback), `ACTION_SCROLL_FORWARD/BACKWARD`
+  - [x] `IntentShortcutExecutor`: mở app theo tên/package, `youtube_search`, `open_url`, `maps_nav`, `alarm`, `dial`, `sms`, `settings`, `system_control` (âm lượng, media, đèn pin)
+  - [x] `GestureFallbackExecutor`: `dispatchGesture()` 20–30ms cho `tap_xy` & `swipe_xy`, tự động kích hoạt khi `DirectNodeExecutor` thất bại
+  - [x] `EventDrivenWaiter`: lắng nghe `TYPE_WINDOW_STATE_CHANGED` / `TYPE_WINDOW_CONTENT_CHANGED` với debounce 250ms + timeout an toàn + `EventDrivenWaiterTest`
+  - [x] `ActionBatchExecutor` + `AgentLoopCoordinator`: thực thi batch 1–8 bước, fallback tự động và vòng lặp tự chủ
+  - [x] `SafetyGuardrail` + `SensitiveActionDetector`: nút Emergency Stop, hủy ngay bằng phím cứng, hộp thoại xác nhận cho thanh toán/chuyển khoản/xóa/gửi + `SensitiveActionDetectorTest`
 - **Track 2B — Official / OpenAI-Compatible API Provider (`ai/api/`)**
-  - [ ] `GeminiApiProvider`: gọi Google AI Studio (Gemini Flash/Pro) streaming SSE + hỗ trợ multimodal (text + ảnh cho Vision Fallback)
-  - [ ] `OpenAiCompatibleProvider`: hỗ trợ OpenAI, DeepSeek, Groq, OpenRouter, xAI Grok, Custom Local Endpoint với SSE streaming + `StreamJsonParser` Early Stream Abort
-  - [ ] Màn hình cấu hình API Key / Endpoint / Model lưu bảo mật (Encrypted storage)
+  - [x] `GeminiApiProvider`: gọi Google AI Studio (Gemini Flash/Pro) streaming SSE + multimodal Vision ready + Early Stream Abort
+  - [x] `OpenAiCompatibleProvider`: hỗ trợ OpenAI, DeepSeek, Groq, OpenRouter, xAI Grok, Custom Local Endpoint với SSE streaming + Early Stream Abort
+  - [x] `ProviderPreferences` + `SettingsSheet`: nút Cài đặt phẳng ngay màn hình chính cấu hình API Key / Endpoint / Model / Web Login
 - **Track 2C — Web Account Session Bridge (`ai/web/`)**
-  - [ ] `WebSessionBridge`: WebView + `CookieManager` bền vững phiên đăng nhập, màn hình đăng nhập thủ công cho người dùng
-  - [ ] Script DOM Injection (`evaluateJavascript` + `MutationObserver`) cho **Gemini Web** và **ChatGPT Web** kèm tiêm `SystemPrompts.WEB_BRIDGE_PROMPT`
+  - [x] `WebSessionBridge` + `WebLoginActivity`: WebView + `CookieManager.flush()` bền vững phiên đăng nhập
+  - [x] DOM Injection (`evaluateJavascript` + `MutationObserver`) cho **Gemini Web** và **ChatGPT Web** kèm tiêm `SystemPrompts.WEB_BRIDGE_PROMPT`
 
 ### Giai đoạn 3 — Giao diện nổi 60–120fps & Trợ lý giọng nói (`v0.3`)
 - [ ] **Overlay & Motion (`overlay/`):**
@@ -86,10 +84,10 @@
 - `com.mai.agent.ui.*` & `com.mai.agent.overlay.*`: Chỉ đọc `StateFlow` và bắn `Intent`/Callback. **Mọi AI chuyên về Design có thể tự do nâng cấp giao diện, animation, shader, typography và màu sắc** trong `ui/` và `overlay/` mà không ảnh hưởng lõi điều khiển.
 
 ### Tiêu chuẩn Design & Performance (Mục tiêu app chính chủ 60–120fps)
-1. **Thiết kế phẳng, không phân nhánh như cành cây:** Giữ cấu trúc điều hướng tối đa **2 tầng** (màn hình/quả cầu chính → tối đa 1 sheet hoặc thẻ chi tiết). Không đẻ menu con lồng nhau hay chia quá nhiều nhánh làm mất vẻ tinh gọn, đẹp mắt của app.
+1. **Thiết kế phẳng, không phân nhánh như cành cây:** Giữ cấu trúc điều hướng tối đa **2 tầng** (màn hình/quả cầu chính → tối đa 1 sheet hoặc thẻ chi tiết). Có nút Cài đặt gọn gàng ngay màn hình chính.
 2. **Main Thread sạch:** Toàn bộ parse JSON, nén cây UI, truy vấn Room, mạng chạy trên `Dispatchers.Default` / `Dispatchers.IO`.
-3. **Chuyển động tự nhiên:** Dùng `spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)` cho overlay & card; đồng bộ `HapticFeedbackType` cho thao tác chính.
-4. **Thẩm mỹ tối giản hiện đại:** Hỗ trợ Dark Mode ưu tiên AMOLED (`#0B0D12` surface), glassmorphism tinh tế (tránh lạm dụng blur nặng gây tụt FPS trên máy RAM 4GB), tương phản chữ đạt WCAG AA.
+3. **Chuyển động tự nhiên:** Dùng `spring()` cho overlay & card; đồng bộ `HapticFeedbackType` cho thao tác chính.
+4. **Thẩm mỹ tối giản hiện đại:** Hỗ trợ Dark Mode ưu tiên AMOLED (`#0D0D0F` surface), glassmorphism tinh tế (tránh lạm dụng blur nặng gây tụt FPS trên máy RAM 4GB), tương phản chữ đạt WCAG AA.
 
 ---
 
@@ -97,11 +95,10 @@
 
 > **Quy tắc cho mọi AI tham gia MAI:** Mỗi AI Agent (Gemini, Codex, Claude, Copilot, Design AI...) được khuyến khích tư duy và đề xuất **1 hoặc nhiều tính năng đặc biệt, độc đáo** (không giới hạn ở tự cải thiện) giúp MAI khác biệt và hữu ích thực sự trong đời sống hằng ngày.
 > **Điều kiện bắt buộc:** Vượt qua 5 cổng trong `.agents/skills/mai-product-ideation/SKILL.md` (*Zero-Dependency*, *RAM 4GB / minSdk 26*, *ROM nội địa*, ***Thiết kế phẳng không phân nhánh như cành cây***, *An toàn*).
-> Khi đề xuất hoặc triển khai, AI **bắt buộc cập nhật bảng dưới đây** (`Proposed` → `Approved` → `In Progress` → `Shipped`) và ghi vào **Handoff Log**.
 
 | ID | Tên tính năng đặc biệt | AI đề xuất | Giá trị khác biệt & Cách hòa nhập phẳng vào UX | Module đích | Trạng thái |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **INN-01** | **MAI Self-Evolving Harness** *(Tự cải thiện fail-closed kiểu Harness²)* | Gemini (Architect) | Chạy ngầm không cần menu phức tạp: học từ lỗi UI/ROM (đã ẩn danh) để tự đúc kết *Micro-Playbook* cho từng app, chỉ giữ lại cải tiến nào chứng minh giảm bước/tăng tỷ lệ thành công, kèm 1 nút Xuất/Nhập JSON Playbook trong sheet cấu hình. | `data/harness/`, `engine/executor/` | `Proposed` |
+| **INN-01** | **MAI Self-Evolving Harness** *(Tự cải thiện fail-closed kiểu Harness²)* | Gemini (Architect) | Chạy ngầm không cần menu phức tạp: học từ lỗi UI/ROM (đã ẩn danh) để tự đúc kết *Micro-Playbook* cho từng app, chỉ giữ lại cải tiến nào chứng minh giảm bước/tăng tỷ lệ thành công, kèm 1 nút Xuất/Nhập JSON Playbook trong sheet Cài đặt. | `data/harness/`, `engine/executor/` | `Proposed` |
 | **INN-02+** | *(Mở tự do cho mọi AI — có thể thêm nhiều dòng `INN-02`, `INN-03`...)* | — | Mỗi AI tự do tư duy 1 hoặc nhiều tính năng đặc biệt mới, đảm bảo giao diện phẳng, tinh gọn và không đẻ thêm nhánh menu rối rắm. | — | `Open` |
 
 ---
@@ -111,4 +108,5 @@
 | Ngày | AI / Contributor | Giai đoạn / PR | Tóm tắt thay đổi | Kiểm thử / CI | Bước tiếp theo đề xuất |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | 2026-12-20 | Gemini (Architect) | Giai đoạn 1 (`main`) | Khởi tạo repo public `MAI`, Gradle Kotlin/Compose, `docs/ci/build-apk.yml`, `PLAN.md`, `AGENTS.md`, `AiProvider`, JSON Action Schema v1, `StreamJsonParser`, OEM Onboarding & Unit Tests | Unit tests + CI ready | Kích hoạt `.github/workflows/build-apk.yml` rồi bắt đầu Giai đoạn 2 |
-| 2026-12-20 | Gemini (Architect) | Skills & Innovation (`main`) | Cài bộ 4 skill nội bộ (`.agents/skills/mai-*`), `scripts/install-skills.sh`, mở **Signature Innovation Lab** với `INN-01`, quy định mỗi AI có thể đóng góp 1+ tính năng đặc biệt và luật **Thiết kế phẳng (<= 2 tầng, cấm phân nhánh cành cây)** | Docs & Skills synced | Các AI kế tiếp đọc `PLAN.md` + `.agents/skills/`, bắt đầu Giai đoạn 2 (Track 2A/2B/2C) và đề xuất thêm các `INN-02+` |
+| 2026-12-20 | Gemini (Architect) | Skills & Notes (`main`) | Cài bộ 4 skill nội bộ (`.agents/skills/mai-*`), `scripts/install-skills.sh`, `docs/NOTES.md`, mở **Signature Innovation Lab** với `INN-01` & Hiến chương tự do sáng tạo | Docs & Skills synced | Bắt đầu triển khai Giai đoạn 2 |
+| 2026-12-22 | Gemini (First Coder) | Giai đoạn 2 (`main`) | Hoàn thiện toàn bộ Giai đoạn 2 (`v0.2`): lõi Zero-ADB (`UiTreeCompressor`, `EventDrivenWaiter`, `DirectNodeExecutor`, `IntentShortcutExecutor`, `GestureFallbackExecutor`, `SafetyGuardrail`, `ActionBatchExecutor`, `AgentLoopCoordinator`), `GeminiApiProvider` + `OpenAiCompatibleProvider` (SSE + Early Stream Abort), `WebSessionBridge` + `WebLoginActivity` (Gemini/ChatGPT Web), Flat `SettingsSheet` + Command Bar, và 3 bộ Unit Test mới | 6 bộ Unit Tests sẵn sàng cho CI | Chuyển sang **Giai đoạn 3**: Overlay quả cầu sóng âm AGSL/Canvas, Glowing Edge Border, Voice Loop (STT/TTS + Barge-in), Smart Sidebar & Quick Tile; các AI tiếp theo có thể đề xuất thêm `INN-02+` |

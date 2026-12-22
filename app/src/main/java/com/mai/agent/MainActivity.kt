@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.mai.agent.engine.accessibility.AgentAccessibilityService
 import com.mai.agent.onboarding.OemProfileDetector
 import com.mai.agent.onboarding.OnboardingScreen
 import com.mai.agent.ui.DashboardScreen
@@ -19,6 +20,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
+        val app = application as MaiApp
         val oemProfile = OemProfileDetector.detect(
             manufacturer = Build.MANUFACTURER.orEmpty(),
             brand = Build.BRAND.orEmpty(),
@@ -27,7 +29,10 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             MaiTheme {
-                var showOnboarding by remember { mutableStateOf(true) }
+                var showOnboarding by remember {
+                    mutableStateOf(!AgentAccessibilityService.isConnected.value)
+                }
+                var settings by remember { mutableStateOf(app.currentSettings) }
 
                 if (showOnboarding) {
                     OnboardingScreen(
@@ -37,6 +42,12 @@ class MainActivity : ComponentActivity() {
                 } else {
                     DashboardScreen(
                         oemProfile = oemProfile,
+                        coordinator = app.coordinator,
+                        providerSettings = settings,
+                        onSaveSettings = { updated ->
+                            settings = updated
+                            app.updateProviderSettings(updated)
+                        },
                         onOpenOnboarding = { showOnboarding = true },
                     )
                 }
