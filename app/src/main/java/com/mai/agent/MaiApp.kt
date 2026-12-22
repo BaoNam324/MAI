@@ -2,6 +2,7 @@ package com.mai.agent
 
 import android.app.Application
 import com.mai.agent.ai.AiProviderRegistry
+import com.mai.agent.ai.api.ClaudeApiProvider
 import com.mai.agent.ai.api.GeminiApiProvider
 import com.mai.agent.ai.api.OpenAiCompatibleProvider
 import com.mai.agent.ai.api.ProviderPreferences
@@ -29,6 +30,12 @@ class MaiApp : Application() {
 
         providerRegistry.register(GeminiApiProvider(settingsProvider = { currentSettings }))
         providerRegistry.register(OpenAiCompatibleProvider(settingsProvider = { currentSettings }))
+        providerRegistry.register(
+            ClaudeApiProvider(
+                apiKeyProvider = { currentSettings.claudeApiKey },
+                modelProvider = { currentSettings.claudeModel },
+            ),
+        )
         providerRegistry.register(WebSessionBridge(this, WebProviderTarget.GEMINI_WEB))
         providerRegistry.register(WebSessionBridge(this, WebProviderTarget.CHATGPT_WEB))
         providerRegistry.select(currentSettings.activeProviderId)

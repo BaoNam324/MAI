@@ -10,6 +10,8 @@ data class SavedProviderSettings(
     val openAiBaseUrl: String = "https://api.openai.com/v1",
     val openAiApiKey: String = "",
     val openAiModel: String = "gpt-4o-mini",
+    val claudeApiKey: String = "",
+    val claudeModel: String = ClaudeApiProvider.DEFAULT_MODEL,
 )
 
 class ProviderPreferences(context: Context) {
@@ -23,6 +25,8 @@ class ProviderPreferences(context: Context) {
         openAiBaseUrl = prefs.getString("openai_base_url", "https://api.openai.com/v1") ?: "https://api.openai.com/v1",
         openAiApiKey = prefs.getString("openai_api_key", "") ?: "",
         openAiModel = prefs.getString("openai_model", "gpt-4o-mini") ?: "gpt-4o-mini",
+        claudeApiKey = prefs.getString("claude_api_key", "") ?: "",
+        claudeModel = prefs.getString("claude_model", ClaudeApiProvider.DEFAULT_MODEL) ?: ClaudeApiProvider.DEFAULT_MODEL,
     )
 
     fun save(settings: SavedProviderSettings) {
@@ -33,6 +37,8 @@ class ProviderPreferences(context: Context) {
             .putString("openai_base_url", settings.openAiBaseUrl.trim().ifBlank { "https://api.openai.com/v1" })
             .putString("openai_api_key", settings.openAiApiKey.trim())
             .putString("openai_model", settings.openAiModel.trim().ifBlank { "gpt-4o-mini" })
+            .putString("claude_api_key", settings.claudeApiKey.trim())
+            .putString("claude_model", settings.claudeModel.trim().ifBlank { ClaudeApiProvider.DEFAULT_MODEL })
             .apply()
     }
 }

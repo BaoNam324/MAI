@@ -82,6 +82,7 @@ fun SettingsSheet(
                 val options = listOf(
                     "gemini_api" to "Gemini API",
                     "openai_compatible" to "OpenAI / DeepSeek / Groq",
+                    "claude_api" to "Claude API",
                     WebProviderTarget.GEMINI_WEB.id to "Gemini Web",
                     WebProviderTarget.CHATGPT_WEB.id to "ChatGPT Web",
                 )
@@ -132,6 +133,23 @@ fun SettingsSheet(
                         value = draft.openAiModel,
                         onValueChange = { draft = draft.copy(openAiModel = it) },
                         label = { Text("Model ID") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                "claude_api" -> {
+                    OutlinedTextField(
+                        value = draft.claudeApiKey,
+                        onValueChange = { draft = draft.copy(claudeApiKey = it) },
+                        label = { Text("Anthropic Claude API Key (sk-ant-...)") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = draft.claudeModel,
+                        onValueChange = { draft = draft.copy(claudeModel = it) },
+                        label = { Text("Claude Model (vd: claude-sonnet-4-20250514)") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )

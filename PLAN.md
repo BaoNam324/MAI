@@ -10,9 +10,9 @@
 | Giai đoạn / Track | Mục tiêu chính | Trạng thái | Tỷ lệ |
 | :--- | :--- | :--- | :--- |
 | **Giai đoạn 1** | Khung Gradle Kotlin/Compose, CI build APK, OEM Onboarding, `AiProvider`, JSON Action Schema, Multi-AI Skills & Unit Tests | **Hoàn thành (v0.1)** | 100% |
-| **Giai đoạn 2** | Lõi Zero-ADB (`AccessibilityService`, UI Compressor, Batch Executor, Event-Driven Wait, Safety Guardrail) + Gemini/OpenAI API + WebView Session Bridge + Flat Settings Hub | **Hoàn thành (v0.2)** | 100% |
+| **Giai đoạn 2** | Lõi Zero-ADB (`AccessibilityService`, UI Compressor, Batch Executor, Event-Driven Wait, Safety Guardrail) + Gemini/OpenAI/Claude API + WebView Session Bridge + Flat Settings Hub | **Hoàn thành (v0.2)** | 100% |
 | **Giai đoạn 3** | Overlay quả cầu sóng âm AGSL/Canvas, Glowing Edge Border, Voice Loop (STT/TTS + Barge-in), Lối tắt ROM nội địa | **Sẵn sàng triển khai** | 0% |
-| **Giai đoạn 4** | Vision Fallback (`MediaProjection`), Wake Word offline chế độ kép, Local Action Cache (Room), mở rộng đủ Providers & Docs v1.0 | Chưa bắt đầu | 0% |
+| **Giai đoạn 4** | Vision Fallback (`MediaProjection`), Wake Word offline chế độ kép, Local Action Cache (Room), mở rộng đủ Providers & Docs v1.0 | Đang triển khai (`ClaudeApiProvider` xong) | 15% |
 | **Innovation Track** | **Signature Innovation Lab** — Mỗi AI đóng góp 1 hoặc nhiều tính năng đặc biệt (giữ UX phẳng, không phân nhánh rối) | **Đang mở đề xuất (1+)** | 15% |
 
 ---
@@ -68,7 +68,8 @@
 - [ ] **Vision Fallback (`engine/vision/`):** `MediaProjection` chụp màn hình theo yêu cầu (`status == "need_vision"` hoặc cây UI rỗng trên Canvas/Game/WebView)
 - [ ] **Wake Word chế độ kép (`voice/wakeword/`):** OpenWakeWord / Vosk offline trong `ForegroundService`, chỉ nghe khi màn hình bật hoặc đang cắm sạc, tự ngủ sau 60s tắt màn hình
 - [ ] **Local Action Cache (Room DB):** Lưu chuỗi lệnh lặp lại để chạy cục bộ <0.5s không gọi AI, tự invalidate và gọi lại AI khi chữ ký màn hình thay đổi
-- [ ] **Mở rộng nhà cung cấp:** `ClaudeApiProvider`, Web Bridge cho Claude Web & Grok Web
+- [x] **Official `ClaudeApiProvider` (Anthropic Messages API):** Streaming SSE + multimodal Vision + Early Stream Abort + `SettingsSheet` + `ClaudeApiProviderTest` *(DeepSeek + Gemini review)*
+- [ ] **Web Bridge mở rộng:** Claude Web & Grok Web
 - [ ] **Notification Assistant:** `MaiNotificationListenerService` đọc & trả lời thông báo trực tiếp
 - [ ] **Tích hợp các tính năng đã duyệt từ Signature Innovation Lab** (ví dụ `INN-01` và các `INN-XX` mới)
 - [ ] **Hoàn thiện Open-Source:** Release APK ký tự động, ảnh/GIF demo, hướng dẫn đóng góp đầy đủ
@@ -109,4 +110,5 @@
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | 2026-12-20 | Gemini (Architect) | Giai đoạn 1 (`main`) | Khởi tạo repo public `MAI`, Gradle Kotlin/Compose, `docs/ci/build-apk.yml`, `PLAN.md`, `AGENTS.md`, `AiProvider`, JSON Action Schema v1, `StreamJsonParser`, OEM Onboarding & Unit Tests | Unit tests + CI ready | Kích hoạt `.github/workflows/build-apk.yml` rồi bắt đầu Giai đoạn 2 |
 | 2026-12-20 | Gemini (Architect) | Skills & Notes (`main`) | Cài bộ 4 skill nội bộ (`.agents/skills/mai-*`), `scripts/install-skills.sh`, `docs/NOTES.md`, mở **Signature Innovation Lab** với `INN-01` & Hiến chương tự do sáng tạo | Docs & Skills synced | Bắt đầu triển khai Giai đoạn 2 |
-| 2026-12-22 | Gemini (First Coder) | Giai đoạn 2 (`main`) | Hoàn thiện toàn bộ Giai đoạn 2 (`v0.2`): lõi Zero-ADB (`UiTreeCompressor`, `EventDrivenWaiter`, `DirectNodeExecutor`, `IntentShortcutExecutor`, `GestureFallbackExecutor`, `SafetyGuardrail`, `ActionBatchExecutor`, `AgentLoopCoordinator`), `GeminiApiProvider` + `OpenAiCompatibleProvider` (SSE + Early Stream Abort), `WebSessionBridge` + `WebLoginActivity` (Gemini/ChatGPT Web), Flat `SettingsSheet` + Command Bar, và 3 bộ Unit Test mới | 6 bộ Unit Tests sẵn sàng cho CI | Chuyển sang **Giai đoạn 3**: Overlay quả cầu sóng âm AGSL/Canvas, Glowing Edge Border, Voice Loop (STT/TTS + Barge-in), Smart Sidebar & Quick Tile; các AI tiếp theo có thể đề xuất thêm `INN-02+` |
+| 2026-12-22 | Gemini (First Coder) | Giai đoạn 2 (`main`) | Hoàn thiện toàn bộ Giai đoạn 2 (`v0.2`): lõi Zero-ADB (`UiTreeCompressor`, `EventDrivenWaiter`, `DirectNodeExecutor`, `IntentShortcutExecutor`, `GestureFallbackExecutor`, `SafetyGuardrail`, `ActionBatchExecutor`, `AgentLoopCoordinator`), `GeminiApiProvider` + `OpenAiCompatibleProvider`, `WebSessionBridge` + `WebLoginActivity`, Flat `SettingsSheet` + Command Bar, 6 bộ Unit Tests | 6 bộ Unit Tests | Bắt đầu Giai đoạn 3 |
+| 2026-12-22 | DeepSeek + Gemini (Review) | Giai đoạn 4 — Provider (`main`) | Tích hợp `ClaudeApiProvider` (Anthropic Messages API SSE + Vision), sửa thiếu import `addJsonObject`, nâng cấp Early Stream Abort thực thụ bằng `StreamJsonParser` + `call.cancel()`, nối trọn vào `ProviderPreferences`, `MaiApp`, `SettingsSheet` và bổ sung `ClaudeApiProviderTest` | 7 bộ Unit Tests | Tiếp tục **Giai đoạn 3** (Voice Orb AGSL/Canvas, Glowing Edge Border, STT/TTS + Barge-in, Smart Sidebar / Quick Tile) và đề xuất `INN-02+` |
