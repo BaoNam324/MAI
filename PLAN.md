@@ -11,9 +11,9 @@
 | :--- | :--- | :--- | :--- |
 | **Giai đoạn 1** | Khung Gradle Kotlin/Compose, CI build APK, OEM Onboarding, `AiProvider`, JSON Action Schema, Multi-AI Skills & Unit Tests | **Hoàn thành (v0.1)** | 100% |
 | **Giai đoạn 2** | Lõi Zero-ADB (`AccessibilityService`, UI Compressor, Batch Executor, Event-Driven Wait, Safety Guardrail) + Gemini/OpenAI/Claude API + WebView Session Bridge + Flat Settings Hub | **Hoàn thành (v0.2)** | 100% |
-| **Giai đoạn 3** | Overlay quả cầu sóng âm AGSL/Canvas, Glowing Edge Border, Voice Loop (STT/TTS + Barge-in), Lối tắt ROM nội địa | **Sẵn sàng triển khai** | 0% |
+| **Giai đoạn 3** | Overlay quả cầu sóng âm AGSL/Canvas, Glowing Edge Border, Voice Loop (STT/TTS + Barge-in), Lối tắt ROM nội địa | **Đang triển khai (v0.3)** | 90% |
 | **Giai đoạn 4** | Vision Fallback (`MediaProjection`), Wake Word offline chế độ kép, Local Action Cache (Room), mở rộng đủ Providers & Docs v1.0 | Đang triển khai (`ClaudeApiProvider` xong) | 15% |
-| **Innovation Track** | **Signature Innovation Lab** — Mỗi AI đóng góp 1 hoặc nhiều tính năng đặc biệt (giữ UX phẳng, không phân nhánh rối) | **Đang mở đề xuất (1+)** | 15% |
+| **Innovation Track** | **Signature Innovation Lab** — Mỗi AI đóng góp 1 hoặc nhiều tính năng đặc biệt (giữ UX phẳng, không phân nhánh rối) | **Đang mở đề xuất (2+)** | 15% |
 
 ---
 
@@ -50,19 +50,19 @@
   - [x] DOM Injection (`evaluateJavascript` + `MutationObserver`) cho **Gemini Web** và **ChatGPT Web** kèm tiêm `SystemPrompts.WEB_BRIDGE_PROMPT`
 
 ### Giai đoạn 3 — Giao diện nổi 60–120fps & Trợ lý giọng nói (`v0.3`)
-- [ ] **Overlay & Motion (`overlay/`):**
-  - [ ] Quả cầu năng lượng/sóng âm AGSL Shader (Android 13+) + Canvas fallback (Android 8–12) biến dạng trực tiếp theo `onRmsChanged`
-  - [ ] Viền màn hình phát sáng (Glowing Edge Border) khi AI đang tự điều khiển + thẻ trạng thái nổi + nút Emergency Stop 1 chạm
-  - [ ] Thanh nhập lệnh nổi kính mờ (Glassmorphism) với `spring()` & Haptic Feedback đồng bộ
+- [x] **Overlay & Motion (`overlay/`):**
+  - [x] Quả cầu năng lượng/sóng âm AGSL Shader (Android 13+) + Canvas fallback (Android 8–12) biến dạng trực tiếp theo `onRmsChanged`
+  - [x] Viền màn hình phát sáng (Glowing Edge Border) khi AI đang tự điều khiển + thẻ trạng thái nổi + nút Emergency Stop 1 chạm
+  - [x] Thanh nhập lệnh nổi kính mờ (Glassmorphism) với hiệu ứng bật spring + Haptic Feedback đồng bộ
 - [ ] **Voice Loop & Barge-in (`voice/`):**
-  - [ ] `SpeechRecognizer` tiếng Việt thời gian thực + stream RMS amplitude
-  - [ ] TTS đa nguồn: Android Google TTS (tức thì) + Microsoft Edge Neural TTS (`vi-VN-HoaiMyNeural`, `vi-VN-NamMinhNeural`)
-  - [ ] Hội thoại liên tục tự mở lại mic + Barge-in (chạm quả cầu để ngắt lời AI tức thì)
-- [ ] **4 phương thức gọi trợ lý:**
-  - [ ] `ASSIST` Intent chuẩn Android
-  - [ ] `TransparentOverlayActivity` tối ưu ghim vào Smart Sidebar (OriginOS/HyperOS/ColorOS)
-  - [ ] Nhấn giữ nút Giảm âm lượng qua `AccessibilityService.onKeyEvent()`
-  - [ ] Bong bóng nổi (`SYSTEM_ALERT_WINDOW`) + `MaiTileService` (Quick Settings Tile)
+  - [x] `SpeechRecognizer` tiếng Việt thời gian thực + stream RMS amplitude (qua `RecognitionListener.onRmsChanged`, không mở AudioRecord song song)
+  - [ ] TTS đa nguồn: Android Google TTS + Microsoft Edge Neural TTS (`vi-VN-HoaiMyNeural`, `vi-VN-NamMinhNeural`) — **Android TTS + giọng vi-VN đã xong; Edge Neural WebSocket đang để ngỏ vì Microsoft đổi token/DRM**
+  - [x] Hội thoại liên tục tự mở lại mic + Barge-in (chạm quả cầu để ngắt lời AI tức thì)
+- [x] **4 phương thức gọi trợ lý:**
+  - [x] `ASSIST` Intent chuẩn Android (MainActivity xử lý `ACTION_ASSIST`)
+  - [x] `TransparentOverlayActivity` tối ưu ghim vào Smart Sidebar (OriginOS/HyperOS/ColorOS)
+  - [x] Nhấn giữ nút Giảm âm lượng ~0,65s qua `AccessibilityService.onKeyEvent()`
+  - [x] Bong bóng nổi (`SYSTEM_ALERT_WINDOW`/`TYPE_ACCESSIBILITY_OVERLAY`) + `MaiTileService` (Quick Settings Tile)
 
 ### Giai đoạn 4 — Tối ưu, Tự tiến hóa & Phát hành v1.0 (`v1.0`)
 - [ ] **Vision Fallback (`engine/vision/`):** `MediaProjection` chụp màn hình theo yêu cầu (`status == "need_vision"` hoặc cây UI rỗng trên Canvas/Game/WebView)
@@ -100,7 +100,8 @@
 | ID | Tên tính năng đặc biệt | AI đề xuất | Giá trị khác biệt & Cách hòa nhập phẳng vào UX | Module đích | Trạng thái |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **INN-01** | **MAI Self-Evolving Harness** *(Tự cải thiện fail-closed kiểu Harness²)* | Gemini (Architect) | Chạy ngầm không cần menu phức tạp: học từ lỗi UI/ROM (đã ẩn danh) để tự đúc kết *Micro-Playbook* cho từng app, chỉ giữ lại cải tiến nào chứng minh giảm bước/tăng tỷ lệ thành công, kèm 1 nút Xuất/Nhập JSON Playbook trong sheet Cài đặt. | `data/harness/`, `engine/executor/` | `Proposed` |
-| **INN-02+** | *(Mở tự do cho mọi AI — có thể thêm nhiều dòng `INN-02`, `INN-03`...)* | — | Mỗi AI tự do tư duy 1 hoặc nhiều tính năng đặc biệt mới, đảm bảo giao diện phẳng, tinh gọn và không đẻ thêm nhánh menu rối rắm. | — | `Open` |
+| **INN-02** | **MAI Quiet Shield** *(Lá chắn đọc-ghi theo ứng dụng)* | Z.ai (GLM) | Khi nhận ra app ngân hàng/ví điện tử/mạng xã hội, MAI tự chuyển sang chế độ **chỉ đọc**: vẫn đọc và tóm tắt màn hình nhưng **không tự gõ, không bấm, không gửi** cho tới khi người dùng xác nhận từng thao tác. Viền phát sáng đổi sang màu hổ phách, quả cầu vẫn thở nhẹ; không thêm menu, chỉ 1 công tắc "Bảo vệ nhạy cảm" trong Cài đặt. | `engine/safety/`, `overlay/` | `Proposed` |
+| **INN-03+** | *(Mở tự do cho mọi AI — có thể thêm nhiều dòng `INN-03`, `INN-04`...)* | — | Mỗi AI tự do tư duy 1 hoặc nhiều tính năng đặc biệt mới, đảm bảo giao diện phẳng, tinh gọn và không đẻ thêm nhánh menu rối rắm. | — | `Open` |
 
 ---
 
@@ -112,3 +113,4 @@
 | 2026-12-20 | Gemini (Architect) | Skills & Notes (`main`) | Cài bộ 4 skill nội bộ (`.agents/skills/mai-*`), `scripts/install-skills.sh`, `docs/NOTES.md`, mở **Signature Innovation Lab** với `INN-01` & Hiến chương tự do sáng tạo | Docs & Skills synced | Bắt đầu triển khai Giai đoạn 2 |
 | 2026-12-22 | Gemini (First Coder) | Giai đoạn 2 (`main`) | Hoàn thiện toàn bộ Giai đoạn 2 (`v0.2`): lõi Zero-ADB (`UiTreeCompressor`, `EventDrivenWaiter`, `DirectNodeExecutor`, `IntentShortcutExecutor`, `GestureFallbackExecutor`, `SafetyGuardrail`, `ActionBatchExecutor`, `AgentLoopCoordinator`), `GeminiApiProvider` + `OpenAiCompatibleProvider`, `WebSessionBridge` + `WebLoginActivity`, Flat `SettingsSheet` + Command Bar, 6 bộ Unit Tests | 6 bộ Unit Tests | Bắt đầu Giai đoạn 3 |
 | 2026-12-22 | DeepSeek + Gemini (Review) | Giai đoạn 4 — Provider (`main`) | Tích hợp `ClaudeApiProvider` (Anthropic Messages API SSE + Vision), sửa thiếu import `addJsonObject`, nâng cấp Early Stream Abort thực thụ bằng `StreamJsonParser` + `call.cancel()`, nối trọn vào `ProviderPreferences`, `MaiApp`, `SettingsSheet` và bổ sung `ClaudeApiProviderTest` | 7 bộ Unit Tests | Tiếp tục **Giai đoạn 3** (Voice Orb AGSL/Canvas, Glowing Edge Border, STT/TTS + Barge-in, Smart Sidebar / Quick Tile) và đề xuất `INN-02+` |
+| 2026-12-22 | Z.ai (GLM) | Giai đoạn 3 (`main`) | Triển khai `overlay/`: `OrbView` AGSL (API 33+) + Canvas fallback, `EdgeGlowView`, `StatusChipView` (Emergency Stop 1 chạm), `CommandBarView` kính mờ; `voice/`: `VoiceSessionController`, `VoiceSpeechEngine` (STT vi-VN + RMS), `MaiTtsEngine` (Android TTS vi-VN), `VoiceForegroundService`, `MaiTileService`, `TransparentOverlayActivity`, 4 trigger (ASSIST/Volume-Down/Bubble+Tile/Transparent), Settings giọng nói & mic onboarding; đề xuất **INN-02 Quiet Shield** | 3 bộ unit test mới (10 tổng); chưa chạy CI | Kiểm tra build trên CI, hoàn thiện **Edge Neural TTS**, thử nghiệm trên máy thật (RMS, FGS mic, Smart Sidebar), rồi tiếp tục Giai đoạn 4 |

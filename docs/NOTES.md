@@ -52,8 +52,11 @@
 ## 4. Ghi chú cho Giọng nói, Wake Word & Pin (`voice/`)
 
 1. **STT tiếng Việt miễn phí:** `SpeechRecognizer` mặc định hoạt động tốt trên máy có Google Speech Services; trên máy ROM nội địa không có GMS, cần kiểm tra `SpeechRecognizer.isRecognitionAvailable(context)` và báo nhẹ/fallback sang nhập chữ hoặc engine offline (Vosk) thay vì crash.
-2. **Barge-in tức thì:** Khi người dùng chạm vào quả cầu sóng âm lúc MAI đang nói TTS, phải gọi `tts.stop()` / dừng `MediaPlayer` ngay trong <50ms, rung Haptic xác nhận nhẹ và mở mic liền mạch.
-3. **Wake Word tiết kiệm pin (Chế độ kép):**
+2. **RMS cho quả cầu sóng âm — không mở AudioRecord song song:** `RecognitionListener.onRmsChanged(rms)` đã có sẵn từ API 13 và trả dB thô. Dùng `RmsNormalizer` (0..1) + `RmsSmoother` low-pass trước khi đưa vào shader. Nếu engine không gọi callback này (một số ROM), quả cầu vẫn thở bằng sóng sin trong `OrbView`; **không** mở `AudioRecord` song song vì sẽ tranh chấp mic với `SpeechRecognizer` và tốn pin trên máy RAM 4GB.
+3. **Barge-in tức thì:** Khi người dùng chạm vào quả cầu sóng âm lúc MAI đang nói TTS, phải gọi `tts.stop()` / dừng `MediaPlayer` ngay trong <50ms, rung Haptic xác nhận nhẹ và mở mic liền mạch. Trong `VoiceSessionController.interruptSpeaking()`, hủy `speakJob` trước rồi mới `startListening()` để tránh TTS và mic cùng chạy.
+4. **TTS đa nguồn:** `MaiTtsEngine` khởi tạo `TextToSpeech` bất đồng bộ, phải chờ `onInit` có timeout (4s) trước khi speak. Ưu tiên `Voice` có `locale.language == "vi"` và không yêu cầu mạng; nếu `LANG_MISSING_DATA`/`LANG_NOT_SUPPORTED` thì fallback `Locale.getDefault()`. `UtteranceProgressListener` resume suspend caller; `setSpeechRate` giới hạn 0.6..1.6. Edge Neural TTS cần WebSocket + token Microsoft (Sec-MS-GEC) hay đổi — chỉ thêm khi có test thật, luôn fallback về Android TTS.
+5. **Foreground Service microphone:** API 29+ phải khai báo `foregroundServiceType="microphone"` + quyền `FOREGROUND_SERVICE_MICROPHONE`; API 34 chặn FGS từ nền nếu không đủ điều kiện. Luôn `runCatching` quanh `startForegroundService` và trong `onStartCommand`, không crash; chỉ chạy khi phiên nghe active và `stopService` ngay khi idle.
+6. **Wake Word tiết kiệm pin (Chế độ kép):**
    - Đăng ký `BroadcastReceiver` nghe `ACTION_SCREEN_ON`, `ACTION_SCREEN_OFF`, `ACTION_POWER_CONNECTED`, `ACTION_POWER_DISCONNECTED`.
    - Khi màn hình tắt và **không cắm sạc**, đặt timer 60 giây rồi tạm dừng thu âm hoàn toàn; bật lại ngay khi mở sáng màn hình hoặc cắm sạc.
 
@@ -67,6 +70,10 @@
 2. **Hiệu năng 60–120fps trên máy RAM 4GB:**
    - Không chạy `Modifier.blur()` toàn màn hình liên tục trên API 26–32.
    - Mọi ảnh chụp Vision Fallback (`MediaProjection`) nên thu nhỏ cạnh dài về `<= 1080px` và nén JPEG/WebP chất lượng `70–80%` trên `Dispatchers.Default`, giải phóng `Bitmap` ngay sau khi gửi.
+3. **Overlay của AccessibilityService:** Dùng `TYPE_ACCESSIBILITY_OVERLAY` với **context của chính AccessibilityService** (`AgentAccessibilityService`), không dùng application context và không cần `SYSTEM_ALERT_WINDOW`. Tạo cửa sổ trong `onServiceConnected`, gỡ trong `onDestroy`; luôn `runCatching` quanh `addView`/`updateViewLayout` vì một số ROM từ chối overlay khi dịch vụ vừa khởi động. Quả cầu là cửa sổ nhỏ 112dp (không full-screen) nên chạm ngoài quả cầu tự đi xuyên xuống app bên dưới.
+4. **Thanh nhập lệnh nổi:** Muốn bàn phím hiện được thì cửa sổ **không** được set `FLAG_NOT_FOCUSABLE`; dùng `FLAG_NOT_TOUCH_MODAL` để chạm ngoài thanh vẫn đi xuống dưới, `softInputMode = SOFT_INPUT_ADJUST_RESIZE | SOFT_INPUT_STATE_VISIBLE`. Trước khi mở thanh, gọi `voice.stopSession()` để không nghe và gõ cùng lúc.
+5. **AGSL & Canvas:** `OrbRendererPolicy.select(sdk, isLowRam)` chọn `RuntimeShader` chỉ khi API 33+ và **không** phải máy low-RAM; còn lại dùng `CanvasOrbRenderer` (radial gradient + vòng sóng, không blur). `OrbView` chỉ `postOnAnimation` khi đang nghe/nghĩ/nói; khi idle và năng lượng ~0 thì dừng vòng lặp để tiết kiệm pin.
+6. **Kéo quả cầu:** Lưu `downRawX/Y` + vị trí `LayoutParams` lúc chạm; khi `ACTION_MOVE` vượt `touchSlop` mới tính là kéo và `updateViewLayout`. Clamp theo `displayMetrics` để không kéo ra ngoài màn hình; nhấn giữ ~500ms mở thanh lệnh, chạm nhanh toggle nghe.
 
 ---
 
