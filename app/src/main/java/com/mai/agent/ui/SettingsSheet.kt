@@ -15,10 +15,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -26,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -34,22 +37,27 @@ import androidx.compose.ui.unit.dp
 import com.mai.agent.ai.api.SavedProviderSettings
 import com.mai.agent.ai.web.WebLoginActivity
 import com.mai.agent.ai.web.WebProviderTarget
+import com.mai.agent.voice.SavedVoiceSettings
 
 /**
  * Flat, single-surface Settings Hub (<= 2 levels, zero nested menu trees)
- * for configuring AI providers, API keys, Web Session Bridge logins, and OEM permissions.
+ * for AI providers, API keys, Web Session Bridge logins, voice/TTS and triggers.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SettingsSheet(
     initialSettings: SavedProviderSettings,
+    initialVoiceSettings: SavedVoiceSettings,
     onDismiss: () -> Unit,
     onSave: (SavedProviderSettings) -> Unit,
+    onSaveVoice: (SavedVoiceSettings) -> Unit,
     onOpenOnboarding: () -> Unit,
+    onTestVoice: () -> Unit,
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var draft by remember(initialSettings) { mutableStateOf(initialSettings) }
+    var voiceDraft by remember(initialVoiceSettings) { mutableStateOf(initialVoiceSettings) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -184,6 +192,76 @@ fun SettingsSheet(
                 }
             }
 
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+            Text(
+                text = "Giọng nói & cách gọi MAI",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            VoiceToggle(
+                title = "Bật trợ lý giọng nói",
+                subtitle = "Quả cầu nổi, nhận dạng tiếng Việt và đọc câu trả lời.",
+                checked = voiceDraft.voiceEnabled,
+                onChange = { voiceDraft = voiceDraft.copy(voiceEnabled = it) },
+            )
+            VoiceToggle(
+                title = "Hội thoại liên tục",
+                subtitle = "Tự mở mic lại sau khi MAI đọc xong câu trả lời.",
+                checked = voiceDraft.continuousMode,
+                onChange = { voiceDraft = voiceDraft.copy(continuousMode = it) },
+            )
+            VoiceToggle(
+                title = "Đọc câu trả lời",
+                subtitle = "Dùng giọng đọc tiếng Việt trên máy cho kết quả của MAI.",
+                checked = voiceDraft.speakReplies,
+                onChange = { voiceDraft = voiceDraft.copy(speakReplies = it) },
+            )
+            VoiceToggle(
+                title = "Hiện quả cầu nổi",
+                subtitle = "Quả cầu sóng âm trên mọi màn hình (kéo được).",
+                checked = voiceDraft.showOrb,
+                onChange = { voiceDraft = voiceDraft.copy(showOrb = it) },
+            )
+            VoiceToggle(
+                title = "Nhấn giữ Giảm âm lượng",
+                subtitle = "Giữ nút Giảm âm lượng ~0,65 giây để gọi MAI. Có thể hiện thanh âm lượng trên một số ROM.",
+                checked = voiceDraft.volumeDownTrigger,
+                onChange = { voiceDraft = voiceDraft.copy(volumeDownTrigger = it) },
+            )
+            VoiceToggle(
+                title = "Rung nhẹ khi tương tác",
+                subtitle = "Haptic tinh tế khi bắt đầu nghe, barge-in và dừng khẩn cấp.",
+                checked = voiceDraft.hapticsEnabled,
+                onChange = { voiceDraft = voiceDraft.copy(hapticsEnabled = it) },
+            )
+
+            Text(
+                text = "Tốc độ đọc",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(0.8f to "Chậm", 1.0f to "Vừa", 1.25f to "Nhanh").forEach { (rate, label) ->
+                    FilterChip(
+                        selected = kotlin.math.abs(voiceDraft.speechRate - rate) < 0.05f,
+                        onClick = { voiceDraft = voiceDraft.copy(speechRate = rate) },
+                        label = { Text("$label (${rate}x)") },
+                    )
+                }
+            }
+
+            OutlinedButton(
+                onClick = onTestVoice,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+            ) {
+                Text("Nghe thử giọng nói")
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
             OutlinedButton(
                 onClick = {
                     onDismiss()
@@ -209,6 +287,7 @@ fun SettingsSheet(
                 Button(
                     onClick = {
                         onSave(draft)
+                        onSaveVoice(voiceDraft)
                         onDismiss()
                     },
                     modifier = Modifier.weight(1f),
@@ -220,5 +299,35 @@ fun SettingsSheet(
 
             Spacer(Modifier.height(20.dp))
         }
+    }
+}
+
+@Composable
+private fun VoiceToggle(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onChange,
+        )
     }
 }

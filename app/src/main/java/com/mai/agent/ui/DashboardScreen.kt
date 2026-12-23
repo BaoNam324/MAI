@@ -46,6 +46,7 @@ import com.mai.agent.engine.AgentLoopCoordinator
 import com.mai.agent.engine.AgentRunUiState
 import com.mai.agent.engine.accessibility.AgentAccessibilityService
 import com.mai.agent.onboarding.OemProfile
+import com.mai.agent.voice.SavedVoiceSettings
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -55,6 +56,9 @@ fun DashboardScreen(
     providerSettings: SavedProviderSettings,
     onSaveSettings: (SavedProviderSettings) -> Unit,
     onOpenOnboarding: () -> Unit,
+    voiceSettings: SavedVoiceSettings,
+    onSaveVoiceSettings: (SavedVoiceSettings) -> Unit,
+    onTestVoice: () -> Unit,
 ) {
     val engineConnected by AgentAccessibilityService.isConnected.collectAsStateWithLifecycle()
     val runState by coordinator.uiState.collectAsStateWithLifecycle()
@@ -90,9 +94,12 @@ fun DashboardScreen(
     if (showSettings) {
         SettingsSheet(
             initialSettings = providerSettings,
+            initialVoiceSettings = voiceSettings,
             onDismiss = { showSettings = false },
             onSave = onSaveSettings,
+            onSaveVoice = onSaveVoiceSettings,
             onOpenOnboarding = onOpenOnboarding,
+            onTestVoice = onTestVoice,
         )
     }
 
