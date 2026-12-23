@@ -1,5 +1,10 @@
 package com.mai.agent.onboarding
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -35,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -53,12 +59,27 @@ fun OnboardingScreen(
     var batteryIgnored by remember {
         mutableStateOf(OemPermissionNavigator.isBatteryOptimizationIgnored(context))
     }
+    var microphoneGranted by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                PackageManager.PERMISSION_GRANTED,
+        )
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { grants ->
+        microphoneGranted = grants[Manifest.permission.RECORD_AUDIO] == true
+    }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 overlayGranted = OemPermissionNavigator.isOverlayGranted(context)
                 batteryIgnored = OemPermissionNavigator.isBatteryOptimizationIgnored(context)
+                microphoneGranted =
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                    PackageManager.PERMISSION_GRANTED
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -100,6 +121,7 @@ fun OnboardingScreen(
                 val isDone = when (step.actionType) {
                     PermissionActionType.ACCESSIBILITY -> accessibilityEnabled
                     PermissionActionType.OVERLAY -> overlayGranted
+                    PermissionActionType.MICROPHONE -> microphoneGranted
                     PermissionActionType.AUTOSTART_BATTERY -> batteryIgnored
                     else -> false
                 }
@@ -113,6 +135,18 @@ fun OnboardingScreen(
                                 OemPermissionNavigator.openAccessibilitySettings(context)
                             PermissionActionType.OVERLAY ->
                                 OemPermissionNavigator.openOverlaySettings(context)
+                            PermissionActionType.MICROPHONE -> {
+                                val permissions: Array<String> =
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                        arrayOf(
+                                            Manifest.permission.RECORD_AUDIO,
+                                            Manifest.permission.POST_NOTIFICATIONS,
+                                        )
+                                    } else {
+                                        arrayOf(Manifest.permission.RECORD_AUDIO)
+                                    }
+                                permissionLauncher.launch(permissions)
+                            }
                             PermissionActionType.AUTOSTART_BATTERY ->
                                 OemPermissionNavigator.openOemAutostartOrBattery(context, oemProfile.type)
                             PermissionActionType.NOTIFICATION_LISTENER ->

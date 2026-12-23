@@ -2,15 +2,18 @@ package com.mai.agent.engine.accessibility
 
 import android.accessibilityservice.AccessibilityService
 import android.os.Build
+import android.os.SystemClock
 import android.util.DisplayMetrics
 import android.view.KeyEvent
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import com.mai.agent.MaiApp
 import com.mai.agent.engine.executor.ActionBatchExecutor
 import com.mai.agent.engine.executor.DirectNodeExecutor
 import com.mai.agent.engine.executor.GestureFallbackExecutor
 import com.mai.agent.engine.executor.IntentShortcutExecutor
 import com.mai.agent.engine.safety.SafetyGuardrail
+import com.mai.agent.overlay.MaiOverlayController
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -18,7 +21,7 @@ import kotlinx.coroutines.flow.asStateFlow
 /**
  * MAI Zero-ADB Accessibility Engine Service.
  * Connects UI tree compression, event-driven waiting, direct semantic execution,
- * hardware key triggers, and SafetyGuardrail emergency stop.
+ * hardware key triggers, overlay surfaces, and SafetyGuardrail emergency stop.
  */
 class AgentAccessibilityService : AccessibilityService() {
 
@@ -29,8 +32,13 @@ class AgentAccessibilityService : AccessibilityService() {
     lateinit var batchExecutor: ActionBatchExecutor
         private set
 
+    var overlayController: MaiOverlayController? = null
+        private set
+
     @Volatile
     private var lastActivityName: String? = null
+
+    private var volumeDownDownAt = -1L
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -44,6 +52,16 @@ class AgentAccessibilityService : AccessibilityService() {
         )
         _activeInstance = this
         _isConnected.value = true
+
+        val app = application as? MaiApp
+        if (app != null) {
+            overlayController = MaiOverlayController(
+                context = this,
+                voice = app.voice,
+                coordinator = app.coordinator,
+                prefs = app.voicePreferences,
+            ).also { it.start() }
+        }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -63,6 +81,30 @@ class AgentAccessibilityService : AccessibilityService() {
 
     override fun onKeyEvent(event: KeyEvent?): Boolean {
         if (event == null) return false
+
+        // Long-press Volume Down -> gọi trợ lý giọng nói (trigger có thể tắt trong Cài đặt).
+        if (event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                volumeDownDownAt = SystemClock.uptimeMillis()
+            } else if (event.action == KeyEvent.ACTION_UP) {
+                val heldFor = if (volumeDownDownAt > 0L) {
+                    SystemClock.uptimeMillis() - volumeDownDownAt
+                } else {
+                    0L
+                }
+                volumeDownDownAt = -1L
+                val app = application as? MaiApp
+                val enabled = app?.voicePreferences?.get()?.let {
+                    it.voiceEnabled && it.volumeDownTrigger
+                } == true
+                if (heldFor >= VOLUME_DOWN_TRIGGER_MS && enabled) {
+                    app?.voice?.startListening()
+                    return true
+                }
+            }
+            return false
+        }
+
         // Instant hardware cancel when MAI is actively executing
         if (event.action == KeyEvent.ACTION_DOWN &&
             (event.keyCode == KeyEvent.KEYCODE_VOLUME_UP || event.keyCode == KeyEvent.KEYCODE_POWER) &&
@@ -82,6 +124,8 @@ class AgentAccessibilityService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        overlayController?.stop()
+        overlayController = null
         if (_activeInstance === this) _activeInstance = null
         _isConnected.value = false
         super.onDestroy()
@@ -122,6 +166,8 @@ class AgentAccessibilityService : AccessibilityService() {
     }
 
     companion object {
+        private const val VOLUME_DOWN_TRIGGER_MS = 650L
+
         private val _isConnected = MutableStateFlow(false)
         val isConnected: StateFlow<Boolean> = _isConnected.asStateFlow()
 

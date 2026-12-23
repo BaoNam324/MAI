@@ -10,6 +10,10 @@ import com.mai.agent.ai.api.SavedProviderSettings
 import com.mai.agent.ai.web.WebProviderTarget
 import com.mai.agent.ai.web.WebSessionBridge
 import com.mai.agent.engine.AgentLoopCoordinator
+import com.mai.agent.engine.accessibility.AgentAccessibilityService
+import com.mai.agent.voice.SavedVoiceSettings
+import com.mai.agent.voice.VoicePreferences
+import com.mai.agent.voice.VoiceSessionController
 
 class MaiApp : Application() {
     lateinit var providerPreferences: ProviderPreferences
@@ -17,6 +21,11 @@ class MaiApp : Application() {
 
     val providerRegistry: AiProviderRegistry = AiProviderRegistry()
     lateinit var coordinator: AgentLoopCoordinator
+        private set
+
+    lateinit var voicePreferences: VoicePreferences
+        private set
+    lateinit var voice: VoiceSessionController
         private set
 
     @Volatile
@@ -41,11 +50,20 @@ class MaiApp : Application() {
         providerRegistry.select(currentSettings.activeProviderId)
 
         coordinator = AgentLoopCoordinator(providerRegistry)
+
+        voicePreferences = VoicePreferences(this)
+        voice = VoiceSessionController(this, coordinator, voicePreferences)
     }
 
     fun updateProviderSettings(updated: SavedProviderSettings) {
         currentSettings = updated
         providerPreferences.save(updated)
         providerRegistry.select(updated.activeProviderId)
+    }
+
+    fun updateVoiceSettings(updated: SavedVoiceSettings) {
+        voicePreferences.save(updated)
+        voice.reloadPreferences()
+        AgentAccessibilityService.current()?.overlayController?.reloadPreferences()
     }
 }
