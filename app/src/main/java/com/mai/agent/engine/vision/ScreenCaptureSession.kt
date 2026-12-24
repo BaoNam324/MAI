@@ -14,7 +14,6 @@ import android.os.Handler
 import android.os.Looper
 import android.util.DisplayMetrics
 import android.view.WindowManager
-import androidx.core.graphics.toBitmap
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -145,13 +144,16 @@ object ScreenCaptureSession {
         val reader = ImageReader.newInstance(outWidth, outHeight, PixelFormat.RGBA_8888, 2)
 
         try {
+            // Chữ ký thật của MediaProjection.createVirtualDisplay là
+            // (name, width, height, densityDpi, flags, surface, callback, handler)
+            // — flags đứng TRƯỚC surface, đảo lại sẽ không biên dịch được.
             val display: VirtualDisplay = activeProjection.createVirtualDisplay(
                 "mai-vision-capture",
                 outWidth,
                 outHeight,
                 density,
-                reader.surface,
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                reader.surface,
                 null,
                 handler,
             ) ?: return null
@@ -159,7 +161,7 @@ object ScreenCaptureSession {
             try {
                 val image = waitForFirstFrame(reader, handler) ?: return null
                 try {
-                    val bitmap: Bitmap = image.toBitmap()
+                    val bitmap: Bitmap = imageToBitmap(image) ?: return null
                     val bytes = ByteArrayOutputStream().use { output ->
                         bitmap.compress(Bitmap.CompressFormat.JPEG, VisionScalePolicy.JPEG_QUALITY, output)
                         output.toByteArray()
@@ -218,4 +220,45 @@ object ScreenCaptureSession {
         val metrics = context.resources.displayMetrics
         return metrics.widthPixels to metrics.heightPixels
     }
+
+    /**
+     * Chuyển [Image] (PixelFormat.RGBA_8888 từ ImageReader) sang Bitmap ARGB_8888.
+     *
+     * `androidx.core.graphics.toBitmap()` KHÔNG tồn tại cho `android.media.Image`
+     * nên phải tự đọc từng điểm ảnh. Cũng không thể dùng `copyPixelsFromBuffer()`
+     * trực tiếp: buffer là thứ tự byte RGBA còn Bitmap ARGB_8888 trên little-endian
+     * mong đợi B,G,R,A — copy thẳng sẽ làm đảo kênh đỏ và lam.
+     */
+    private fun imageToBitmap(image: Image): Bitmap? {
+        val plane = image.planes.firstOrNull() ?: return null
+        val width = image.width
+        val height = image.height
+        val pixelStride = plane.pixelStride
+        val rowStride = plane.rowStride
+        if (width <= 0 || height <= 0 || pixelStride < 4 || rowStride <= 0) return null
+
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val buffer = plane.buffer
+        buffer.rewind()
+
+        val rowBytes = ByteArray(rowStride)
+        val rowPixels = IntArray(width)
+        for (y in 0 until height) {
+            val readable = minOf(rowStride, buffer.remaining())
+            if (readable < pixelStride) break
+            buffer.get(rowBytes, 0, readable)
+            for (x in 0 until width) {
+                val offset = x * pixelStride
+                if (offset + 3 >= readable) break
+                val r = rowBytes[offset].toInt() and 0xFF
+                val g = rowBytes[offset + 1].toInt() and 0xFF
+                val b = rowBytes[offset + 2].toInt() and 0xFF
+                val a = rowBytes[offset + 3].toInt() and 0xFF
+                rowPixels[x] = (a shl 24) or (r shl 16) or (g shl 8) or b
+            }
+            bitmap.setPixels(rowPixels, 0, width, 0, y, width, 1)
+        }
+        return bitmap
+    }
+
 }

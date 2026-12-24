@@ -59,6 +59,7 @@ fun DashboardScreen(
     voiceSettings: SavedVoiceSettings,
     onSaveVoiceSettings: (SavedVoiceSettings) -> Unit,
     onTestVoice: () -> Unit,
+    onClearLocalCache: ((Boolean) -> Unit) -> Unit = { it(true) },
 ) {
     val engineConnected by AgentAccessibilityService.isConnected.collectAsStateWithLifecycle()
     val runState by coordinator.uiState.collectAsStateWithLifecycle()
@@ -100,6 +101,7 @@ fun DashboardScreen(
             onSaveVoice = onSaveVoiceSettings,
             onOpenOnboarding = onOpenOnboarding,
             onTestVoice = onTestVoice,
+            onClearLocalCache = onClearLocalCache,
         )
     }
 

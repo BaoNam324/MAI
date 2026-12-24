@@ -10,7 +10,8 @@ class VisionScalePolicyTest {
     @Test
     fun `keeps small screens untouched`() {
         assertEquals(800 to 600, VisionScalePolicy.targetSize(800, 600))
-        assertEquals(1080 to 1920, VisionScalePolicy.targetSize(1080, 1920))
+        // Cạnh dài đúng bằng ngưỡng 1080 thì vẫn giữ nguyên, không thu.
+        assertEquals(720 to 1080, VisionScalePolicy.targetSize(720, 1080))
     }
 
     @Test
@@ -37,7 +38,10 @@ class VisionScalePolicyTest {
 
     @Test
     fun `shouldDownscale matches policy`() {
-        assertFalse(VisionScalePolicy.shouldDownscale(720, 1280))
+        // 720x1080 có cạnh dài đúng bằng ngưỡng -> không cần thu.
+        assertFalse(VisionScalePolicy.shouldDownscale(720, 1080))
+        // 720x1280 vượt ngưỡng 1080 -> phải thu.
+        assertTrue(VisionScalePolicy.shouldDownscale(720, 1280))
         assertTrue(VisionScalePolicy.shouldDownscale(1440, 3200))
         assertFalse(VisionScalePolicy.shouldDownscale(0, 0))
     }

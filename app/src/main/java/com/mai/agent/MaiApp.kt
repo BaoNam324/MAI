@@ -9,6 +9,9 @@ import com.mai.agent.ai.api.ProviderPreferences
 import com.mai.agent.ai.api.SavedProviderSettings
 import com.mai.agent.ai.web.WebProviderTarget
 import com.mai.agent.ai.web.WebSessionBridge
+import com.mai.agent.data.LocalActionCache
+import com.mai.agent.data.LocalCacheControl
+import com.mai.agent.data.MaiDatabase
 import com.mai.agent.engine.AgentLoopCoordinator
 import com.mai.agent.engine.accessibility.AgentAccessibilityService
 import com.mai.agent.voice.SavedVoiceSettings
@@ -21,6 +24,9 @@ class MaiApp : Application() {
 
     val providerRegistry: AiProviderRegistry = AiProviderRegistry()
     lateinit var coordinator: AgentLoopCoordinator
+        private set
+
+    lateinit var localCacheControl: LocalCacheControl
         private set
 
     lateinit var voicePreferences: VoicePreferences
@@ -49,7 +55,15 @@ class MaiApp : Application() {
         providerRegistry.register(WebSessionBridge(this, WebProviderTarget.CHATGPT_WEB))
         providerRegistry.select(currentSettings.activeProviderId)
 
-        coordinator = AgentLoopCoordinator(providerRegistry)
+        // Local Action Cache (Phase 4): 1 file Room duy nhất, khởi tạo lười,
+        // mọi truy vấn chạy trên luồng nền (trong Dispatchers.Default của vòng lặp).
+        val actionCache = LocalActionCache(MaiDatabase.get(this).actionCacheDao())
+        localCacheControl = LocalCacheControl(actionCache)
+        coordinator = AgentLoopCoordinator(
+            providerRegistry = providerRegistry,
+            actionCache = actionCache,
+            isCacheEnabled = { currentSettings.localCacheEnabled },
+        )
 
         voicePreferences = VoicePreferences(this)
         voice = VoiceSessionController(this, coordinator, voicePreferences)
