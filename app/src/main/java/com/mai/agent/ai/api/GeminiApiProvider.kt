@@ -65,17 +65,20 @@ class GeminiApiProvider(
                 request.historySummary.takeLast(5).forEach { append("- ").append(it).append('\n') }
                 append('\n')
             }
+            if (request.screenshotJpegBytes != null) {
+                append("(Đã đính kèm ảnh chụp màn hình hiện tại — hãy nhìn ảnh khi cây UI rỗng.)\n\n")
+            }
             append("Màn hình hiện tại:\n")
             append(request.snapshot.toCompactPrompt())
         }
 
         val partsArray = buildJsonArray {
             addJsonObject { put("text", userPrompt) }
-            request.screenshotPngBytes?.let { png ->
+            request.screenshotJpegBytes?.let { jpeg ->
                 addJsonObject {
                     put("inlineData", buildJsonObject {
-                        put("mimeType", "image/png")
-                        put("data", Base64.encodeToString(png, Base64.NO_WRAP))
+                        put("mimeType", "image/jpeg")
+                        put("data", Base64.encodeToString(jpeg, Base64.NO_WRAP))
                     })
                 }
             }

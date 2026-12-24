@@ -30,7 +30,11 @@ data class AiRequest(
     val userGoal: String,
     val snapshot: ScreenSnapshot,
     val historySummary: List<String> = emptyList(),
-    val screenshotPngBytes: ByteArray? = null,
+    /**
+     * Ảnh chụp màn hình (JPEG, nén 80%, cạnh dài <= 1080px) cho Vision Fallback
+     * khi cây UI rỗng (Canvas/Game) hoặc AI trả `need_vision`.
+     */
+    val screenshotJpegBytes: ByteArray? = null,
 )
 
 sealed interface AiStreamEvent {

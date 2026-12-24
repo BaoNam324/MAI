@@ -77,6 +77,9 @@ class ClaudeApiProvider(
                 request.historySummary.takeLast(5).forEach { append("- ").append(it).append('\n') }
                 append('\n')
             }
+            if (request.screenshotJpegBytes != null) {
+                append("(Đã đính kèm ảnh chụp màn hình hiện tại — hãy nhìn ảnh khi cây UI rỗng.)\n\n")
+            }
             append("Màn hình hiện tại:\n")
             append(request.snapshot.toCompactPrompt())
         }
@@ -90,14 +93,14 @@ class ClaudeApiProvider(
             put("messages", buildJsonArray {
                 addJsonObject {
                     put("role", "user")
-                    if (request.screenshotPngBytes != null) {
+                    if (request.screenshotJpegBytes != null) {
                         put("content", buildJsonArray {
                             addJsonObject {
                                 put("type", "image")
                                 put("source", buildJsonObject {
                                     put("type", "base64")
-                                    put("media_type", "image/png")
-                                    put("data", Base64.encodeToString(request.screenshotPngBytes, Base64.NO_WRAP))
+                                    put("media_type", "image/jpeg")
+                                    put("data", Base64.encodeToString(request.screenshotJpegBytes, Base64.NO_WRAP))
                                 })
                             }
                             addJsonObject {

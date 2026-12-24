@@ -6,6 +6,7 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <queries>
@@ -57,6 +58,15 @@
             android:name=".ai.web.WebLoginActivity"
             android:exported="false" />
 
+        <activity
+            android:name=".engine.vision.VisionCaptureActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:label="@string/vision_activity_label"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.MAI.Transparent" />
+
         <service
             android:name=".engine.accessibility.AgentAccessibilityService"
             android:exported="false"
@@ -74,6 +84,11 @@
             android:name=".voice.VoiceForegroundService"
             android:exported="false"
             android:foregroundServiceType="microphone" />
+
+        <service
+            android:name=".engine.vision.VisionForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
 
         <service
             android:name=".voice.MaiTileService"

@@ -1,5 +1,6 @@
 package com.mai.agent.ai.api
 
+import android.util.Base64
 import com.mai.agent.ai.AiProvider
 import com.mai.agent.ai.AiRequest
 import com.mai.agent.ai.AiStreamEvent
@@ -12,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -67,8 +69,30 @@ class OpenAiCompatibleProvider(
                 request.historySummary.takeLast(5).forEach { append("- ").append(it).append('\n') }
                 append('\n')
             }
+            if (request.screenshotJpegBytes != null) {
+                append("(Đã đính kèm ảnh chụp màn hình hiện tại — hãy nhìn ảnh khi cây UI rỗng.)\n\n")
+            }
             append("Màn hình hiện tại:\n")
             append(request.snapshot.toCompactPrompt())
+        }
+
+        // Chuẩn OpenAI vision: content multipart với image_url dạng data URI.
+        // Model không hỗ trợ ảnh có thể trả lỗi — người dùng tự chọn model vision.
+        val userContent = if (request.screenshotJpegBytes != null) {
+            val dataUri = "data:image/jpeg;base64," +
+                Base64.encodeToString(request.screenshotJpegBytes, Base64.NO_WRAP)
+            buildJsonArray {
+                addJsonObject {
+                    put("type", "image_url")
+                    put("image_url", buildJsonObject { put("url", dataUri) })
+                }
+                addJsonObject {
+                    put("type", "text")
+                    put("text", userPrompt)
+                }
+            }
+        } else {
+            JsonPrimitive(userPrompt)
         }
 
         val payload = buildJsonObject {
@@ -82,7 +106,7 @@ class OpenAiCompatibleProvider(
                 }
                 addJsonObject {
                     put("role", "user")
-                    put("content", userPrompt)
+                    put("content", userContent)
                 }
             })
         }.toString()
