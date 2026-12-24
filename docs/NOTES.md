@@ -37,6 +37,13 @@
    - Nếu `ActionEnvelope.gen` lệch quá nhiều hoặc `node.refresh()` trả `false`, tự động fallback sang tọa độ tâm hoặc yêu cầu re-snapshot thay vì bấm nhầm nút.
 5. **Event-Driven Wait thông minh:**
    - Không dùng `delay(2000)` cứng giữa các bước. Lắng nghe `TYPE_WINDOW_STATE_CHANGED` (đổi màn hình/app) và `TYPE_WINDOW_CONTENT_CHANGED` (cập nhật nội dung), kết hợp debounce `~250ms` và trần `timeout_ms` để chạy mượt mà không bị treo.
+6. **Vision Fallback MediaProjection (`engine/vision/`) — thứ tự bắt buộc trên Android 14:**
+   - Luồng chuẩn: user bấm → `VisionCaptureActivity.createScreenCaptureIntent()` → user đồng ý → **start FGS type `mediaProjection` TRƯỚC** → mới gọi `getMediaProjection(resultCode, data)`. Đảo ngược thứ tự trên API 34+ sẽ bị `SecurityException`.
+   - **1 consent = 1 lượt chạy:** Android 14 không cho tái dùng token projection cũ, nên `ScreenCaptureSession` xin quyền 1 lần, giữ projection sống cho cả lượt `runGoal`, refresh ảnh mỗi turn (màn hình Game/Canvas thay đổi liên tục), và **luôn** `stop()` trong `finally` (kể cả Emergency Stop) — `stop()` sẽ tắt luôn FGS qua `stopService`.
+   - **Chụp per-capture:** tạo `ImageReader` + `VirtualDisplay` theo kích thước đã thu nhỏ sẵn (`VisionScalePolicy.targetSize`, cạnh dài ≤1080px) rồi release ngay sau khi lấy frame — VirtualDisplay mirror chạy liên tục rất tốn GPU trên máy RAM 4GB, không giữ nó qua turn.
+   - Frame đầu có thể mất 100–300ms: dùng `OnImageAvailableListener` + `CountDownLatch` timeout 3s, `acquireLatestImage()`, `image.toBitmap()` (androidx core-ktx), nén JPEG 80% trên `Dispatchers.Default`, `bitmap.recycle()` ngay.
+   - **Quyền & quyền riêng tư:** chỉ khai báo `FOREGROUND_SERVICE_MEDIA_PROJECTION`, không cần runtime permission riêng. Ảnh chỉ tồn tại trong RAM lượt chạy, chỉ gửi tới Provider đang cấu hình; khi dùng Web Bridge (không hỗ trợ Vision) thì `need_vision` sẽ hạ cấp thành thông báo yêu cầu đổi Provider thay vì treo vòng lặp.
+   - **Bẫy:** đừng gọi `stopService(FGS)` trong `onProjectionReady` — `ScreenCaptureSession.stopProjection()` chỉ tắt FGS khi thật sự có projection cũ, nếu không sẽ giết chính service vừa start.
 
 ---
 
