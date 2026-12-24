@@ -45,6 +45,17 @@
    - **Quyền & quyền riêng tư:** chỉ khai báo `FOREGROUND_SERVICE_MEDIA_PROJECTION`, không cần runtime permission riêng. Ảnh chỉ tồn tại trong RAM lượt chạy, chỉ gửi tới Provider đang cấu hình; khi dùng Web Bridge (không hỗ trợ Vision) thì `need_vision` sẽ hạ cấp thành thông báo yêu cầu đổi Provider thay vì treo vòng lặp.
    - **Bẫy:** đừng gọi `stopService(FGS)` trong `onProjectionReady` — `ScreenCaptureSession.stopProjection()` chỉ tắt FGS khi thật sự có projection cũ, nếu không sẽ giết chính service vừa start.
 
+7. **Local Action Cache (`data/`) — nhớ lệnh để chạy <0.5s không cần AI:**
+   - Khóa cache là câu lệnh đã chuẩn hóa (`commandKey`: viết thường, gộp khoảng trắng, bỏ dấu câu và cụm thức tỉnh *"mai ơi"/"ok mai"/"trợ lý mai"…* có kiểm tra ranh giới từ, **giữ nguyên dấu tiếng Việt**). Câu chỉ toàn từ nhiễu ("mai", "um", "ok") trả khóa rỗng → không bao giờ đụng tới cache.
+   - Chữ ký màn hình (`screenSignature`) là băm **FNV-1a 32-bit** của `packageName|activityName|id:role:label;…` — **cố tình không đưa tọa độ x/y và `generation` vào chữ ký** để bàn phím bung ra hay layout xê dịch vài pixel không làm cache mất tác dụng. Đổi lại, mọi bước khi chạy lại vẫn đi qua `SafetyGuardrail` như thường.
+   - `packageName == "unknown"` (không đọc được cửa sổ nào) hoặc cây UI rỗng (Canvas/Game/WebView custom) → **không đọc và không ghi cache**, nếu không một chữ ký rỗng sẽ khớp với mọi màn hình.
+   - Kế hoạch **đụng node** (`click_node` / `set_text` / `scroll_node`, kể cả khi nằm trong `fallback`) chỉ chạy lại được khi chữ ký trùng khít; kế hoạch thuần **intent / system_control / global_action** chạy lại được ở bất kỳ màn hình nào đọc được package thật (ví dụ "mở YouTube").
+   - Fail-closed về an toàn: **không lưu và không chạy lại** kế hoạch `risk == high`, hành động `confirm == true`, `webhook`, kế hoạch rỗng; dòng cũ trong DB vi phạm các luật này bị xóa ngay khi chạm tới.
+   - Kế hoạch chạy lỗi → xóa khỏi cache rồi **để AI làm lại trong cùng turn** (không `continue` để khỏi đốt mất 1 turn trong giới hạn `maxTurns`).
+   - Gói tin vào `runCatching` quanh mọi thao tác cache: DB hỏng không bao giờ được làm hỏng lượt chạy.
+   - Giới hạn tài nguyên: TTL 30 ngày + tối đa 200 dòng (`trimOldest` dùng `DELETE … NOT IN (SELECT … LIMIT n)` của SQLite, chạy được từ API 26). Toàn bộ I/O nằm trong coroutine của `AgentLoopCoordinator` (`Dispatchers.Default`), **không** chạm Main Thread.
+   - **R8/ProGuard:** `app/proguard-rules.pro` phải giữ `@androidx.room.Entity`, `@androidx.room.Dao`, lớp con `RoomDatabase` và các model `ai.schema.**`, nếu không bản release minify sẽ mất serializer hoặc crash khi mở DB.
+
 ---
 
 ## 3. Ghi chú cho Web Account Session Bridge (`ai/web/`)

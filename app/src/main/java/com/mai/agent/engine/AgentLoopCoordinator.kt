@@ -5,8 +5,14 @@ import com.mai.agent.ai.AiProviderRegistry
 import com.mai.agent.ai.AiRequest
 import com.mai.agent.ai.AiStreamEvent
 import com.mai.agent.ai.schema.ActionEnvelope
-import com.mai.agent.ai.schema.EnvelopeStatus
+import com.mai.agent.ai.schema.BatchOutcome
+import com.mai.agent.ai.schema.PlanFollowUp
+import com.mai.agent.ai.schema.decidePlanFollowUp
+import com.mai.agent.ai.schema.shouldRecordPlan
+import com.mai.agent.data.LocalActionCache
 import com.mai.agent.engine.accessibility.AgentAccessibilityService
+import com.mai.agent.engine.accessibility.CompressedTreeSnapshot
+import com.mai.agent.engine.executor.BatchExecutionResult
 import com.mai.agent.engine.vision.ScreenCaptureSession
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -27,10 +33,18 @@ sealed interface AgentRunUiState {
     data class Failed(val error: String) : AgentRunUiState
 }
 
+/** Kết quả một lần thử chạy kế hoạch lấy từ Local Action Cache. */
+private enum class CacheReplay { NOT_USED, HANDLED, REPLAYED }
+
 /**
  * Coordinates the autonomous Zero-ADB loop:
  * Capture Compressed UI Tree -> Stream AI Provider (Early Stream Abort)
  * -> Execute Batch with SafetyGuardrails -> Repeat until Done/Stopped.
+ *
+ * Local Action Cache (Phase 4): ở mỗi turn, trước khi gọi AI, MAI thử tìm kế hoạch
+ * đã chạy thành công cho cùng câu lệnh. Chỉ chạy lại khi kế hoạch an toàn và đúng
+ * màn hình (xem `LocalActionCache`); mọi bước vẫn đi qua SafetyGuardrail. Kế hoạch
+ * hỏng bị xóa ngay và AI sinh lại kế hoạch mới trong cùng turn (không đốt thêm turn).
  *
  * Vision Fallback (Phase 4): khi cây UI rỗng (Canvas/Game/WebView custom) hoặc
  * AI trả `need_vision`, MAI xin quyền MediaProjection 1 lần, chụp ảnh màn hình
@@ -40,6 +54,10 @@ sealed interface AgentRunUiState {
  */
 class AgentLoopCoordinator(
     private val providerRegistry: AiProviderRegistry,
+    /** Local Action Cache (Phase 4). Null hoặc đang tắt trong Cài đặt = chạy như cũ. */
+    private val actionCache: LocalActionCache? = null,
+    /** Công tắc trong Cài đặt, đọc ở mỗi lượt chạy. Mặc định: bật. */
+    private val isCacheEnabled: () -> Boolean = { true },
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var activeJob: Job? = null
@@ -83,6 +101,17 @@ class AgentLoopCoordinator(
                     _uiState.value = AgentRunUiState.Working("Đang đọc màn hình & gọi ${provider.displayName}...", turn)
                     val compressed = service.captureCompressedTree()
                     val treeEmpty = compressed.snapshot.nodes.isEmpty()
+
+                    // Local Action Cache (Phase 4): lệnh lặp → thực thi cục bộ <0.5s,
+                    // không gọi AI (kể cả khi mất mạng). Chỉ thử 1 lần mỗi turn.
+                    when (replayFromCache(service, trimmed, compressed, history, turn)) {
+                        CacheReplay.HANDLED -> return@launch
+                        CacheReplay.REPLAYED -> {
+                            delay(CACHED_SETTLE_DELAY_MS)
+                            continue
+                        }
+                        CacheReplay.NOT_USED -> Unit
+                    }
 
                     // Vision đã bật → refresh ảnh mỗi turn (màn hình Canvas/Game thay đổi liên tục).
                     if (visionActive && ScreenCaptureSession.isReady) {
@@ -133,7 +162,6 @@ class AgentLoopCoordinator(
                         return@launch
                     }
 
-                    var retryWithVision = false
                     when (plan.status) {
                         EnvelopeStatus.ASK_USER -> {
                             _uiState.value = AgentRunUiState.NeedsUser(plan.speak ?: plan.thought ?: "MAI cần bạn xác nhận thêm.")
@@ -156,7 +184,7 @@ class AgentLoopCoordinator(
                                 }
                             }
                             visionActive = true
-                            retryWithVision = true
+                            continue
                         }
                         EnvelopeStatus.ERROR -> {
                             _uiState.value = AgentRunUiState.Failed(plan.speak ?: plan.thought ?: "AI báo lỗi không thể tiếp tục.")
@@ -165,24 +193,32 @@ class AgentLoopCoordinator(
                         EnvelopeStatus.DONE, EnvelopeStatus.CONTINUE -> {
                             _uiState.value = AgentRunUiState.Working(plan.speak ?: "Đang thực thi ${plan.actions.size} bước...", turn)
                             val result = service.batchExecutor.executeBatch(plan, compressed)
-                            if (result.abortedBySafety) {
-                                _uiState.value = AgentRunUiState.Completed("Đã dừng theo yêu cầu an toàn.")
-                                return@launch
+                            val outcome = result.toOutcome()
+                            when (val followUp = decidePlanFollowUp(plan, outcome)) {
+                                is PlanFollowUp.Complete -> {
+                                    recordSuccessfulPlan(trimmed, compressed, plan, outcome, visionActive)
+                                    _uiState.value = AgentRunUiState.Completed(followUp.reply)
+                                    return@launch
+                                }
+                                is PlanFollowUp.ContinueLoop -> {
+                                    if (outcome.failureMessage == null) {
+                                        recordSuccessfulPlan(trimmed, compressed, plan, outcome, visionActive)
+                                    }
+                                    history.add(followUp.historyNote)
+                                }
+                                is PlanFollowUp.AskUser -> {
+                                    _uiState.value = AgentRunUiState.NeedsUser(followUp.question)
+                                    return@launch
+                                }
+                                is PlanFollowUp.Fail -> {
+                                    _uiState.value = AgentRunUiState.Failed(followUp.reason)
+                                    return@launch
+                                }
+                                PlanFollowUp.NeedVision -> history.add("AI yêu cầu ảnh màn hình mới nhất")
                             }
-                            if (result.failureMessage != null) {
-                                history.add("Lỗi bước: ${result.failureMessage}")
-                            } else {
-                                history.add(plan.thought ?: "Hoàn thành ${result.completedSteps} bước")
-                            }
-
-                            if (plan.status == EnvelopeStatus.DONE || result.finishedSummary != null && plan.actions.any { it is com.mai.agent.ai.schema.DoneAction }) {
-                                _uiState.value = AgentRunUiState.Completed(plan.speak ?: result.finishedSummary ?: "Đã xong.")
-                                return@launch
-                            }
-                            delay(220L)
+                            delay(STEP_SETTLE_DELAY_MS)
                         }
                     }
-                    if (retryWithVision) continue
                 }
                 _uiState.value = AgentRunUiState.Completed("Đã đạt giới hạn $maxTurns vòng lặp cho tác vụ này.")
             } catch (_: CancellationException) {
@@ -195,6 +231,87 @@ class AgentLoopCoordinator(
             }
         }
     }
+
+    /**
+     * Thử chạy kế hoạch đã lưu trong Local Action Cache.
+     * - [CacheReplay.NOT_USED]: không có kế hoạch (hoặc cache tắt/lỗi) → gọi AI như thường.
+     * - [CacheReplay.HANDLED]: đã đặt trạng thái cuối (xong / dừng khẩn cấp).
+     * - [CacheReplay.REPLAYED]: đã chạy các bước, vòng lặp đi tiếp với màn hình mới.
+     *
+     * Kế hoạch chạy lỗi sẽ bị xóa khỏi cache rồi trả NOT_USED để AI sinh lại ngay trong turn này.
+     */
+    private suspend fun replayFromCache(
+        service: AgentAccessibilityService,
+        goal: String,
+        compressed: CompressedTreeSnapshot,
+        history: MutableList<String>,
+        turn: Int,
+    ): CacheReplay {
+        val cache = activeCache() ?: return CacheReplay.NOT_USED
+        val cached = runCatching { cache.lookup(goal, compressed.snapshot) }.getOrNull()
+            ?: return CacheReplay.NOT_USED
+        val cachedPlan = cached.envelope
+
+        _uiState.value = AgentRunUiState.Working("Phản hồi nhanh từ bộ nhớ cục bộ...", turn)
+        val result = service.batchExecutor.executeBatch(cachedPlan, compressed)
+        val outcome = result.toOutcome()
+
+        if (outcome.failureMessage != null) {
+            // Kế hoạch đã lỗi thời: bỏ đi để AI làm lại từ đầu trong cùng turn.
+            runCatching { cache.invalidate(goal) }
+            history.add("Kế hoạch lưu sẵn không còn đúng (${outcome.failureMessage}) — đang lập lại bằng AI")
+            return CacheReplay.NOT_USED
+        }
+
+        return when (val followUp = decidePlanFollowUp(cachedPlan, outcome, fromCache = true)) {
+            is PlanFollowUp.Complete -> {
+                _uiState.value = AgentRunUiState.Completed(followUp.reply)
+                CacheReplay.HANDLED
+            }
+            is PlanFollowUp.Fail -> {
+                runCatching { cache.invalidate(goal) }
+                history.add("Kế hoạch lưu sẵn báo lỗi (${followUp.reason}) — đang lập lại bằng AI")
+                CacheReplay.NOT_USED
+            }
+            is PlanFollowUp.AskUser -> {
+                _uiState.value = AgentRunUiState.NeedsUser(followUp.question)
+                CacheReplay.HANDLED
+            }
+            PlanFollowUp.NeedVision -> {
+                // Kế hoạch lưu sẵn không giải quyết được màn hình này — để AI xử lý bằng ảnh.
+                runCatching { cache.invalidate(goal) }
+                CacheReplay.NOT_USED
+            }
+            is PlanFollowUp.ContinueLoop -> {
+                history.add("Chạy nhanh từ bộ nhớ cục bộ: ${outcome.completedSteps} bước")
+                CacheReplay.REPLAYED
+            }
+        }
+    }
+
+    /** Ghi kế hoạch vừa chạy trót lọt vào cache. Lỗi ghi cache không bao giờ làm hỏng lượt chạy. */
+    private suspend fun recordSuccessfulPlan(
+        goal: String,
+        compressed: CompressedTreeSnapshot,
+        plan: ActionEnvelope,
+        outcome: BatchOutcome,
+        visionActive: Boolean,
+    ) {
+        val cache = activeCache() ?: return
+        if (!shouldRecordPlan(plan, outcome, visionActive)) return
+        runCatching { cache.record(goal, compressed.snapshot, plan) }
+    }
+
+    /** Cache đang sẵn dùng (có khởi tạo + người dùng chưa tắt trong Cài đặt). */
+    private fun activeCache(): LocalActionCache? =
+        actionCache?.takeIf { runCatching { isCacheEnabled() }.getOrDefault(true) }
+
+    private fun BatchExecutionResult.toOutcome() = BatchOutcome(
+        completedSteps = completedSteps,
+        abortedBySafety = abortedBySafety,
+        finishedSummary = finishedSummary,
+        failureMessage = failureMessage,
+    )
 
     /**
      * Xin quyền chụp màn hình 1 lần cho cả lượt chạy.
@@ -226,5 +343,7 @@ class AgentLoopCoordinator(
 
     companion object {
         private const val MAX_VISION_REQUESTS_PER_RUN = 2
+        private const val CACHED_SETTLE_DELAY_MS = 120L
+        private const val STEP_SETTLE_DELAY_MS = 220L
     }
 }

@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -38,6 +39,7 @@ import com.mai.agent.ai.api.SavedProviderSettings
 import com.mai.agent.ai.web.WebLoginActivity
 import com.mai.agent.ai.web.WebProviderTarget
 import com.mai.agent.voice.SavedVoiceSettings
+import kotlinx.coroutines.delay
 
 /**
  * Flat, single-surface Settings Hub (<= 2 levels, zero nested menu trees)
@@ -53,11 +55,22 @@ fun SettingsSheet(
     onSaveVoice: (SavedVoiceSettings) -> Unit,
     onOpenOnboarding: () -> Unit,
     onTestVoice: () -> Unit,
+    onClearLocalCache: ((Boolean) -> Unit) -> Unit,
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var draft by remember(initialSettings) { mutableStateOf(initialSettings) }
     var voiceDraft by remember(initialVoiceSettings) { mutableStateOf(initialVoiceSettings) }
+    var cacheMessage by remember { mutableStateOf<String?>(null) }
+    var clearingCache by remember { mutableStateOf(false) }
+
+    // Dòng thông báo nhỏ tự tắt sau vài giây, không cần thêm hộp thoại.
+    LaunchedEffect(cacheMessage) {
+        if (cacheMessage != null) {
+            delay(2_500L)
+            cacheMessage = null
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -258,6 +271,41 @@ fun SettingsSheet(
                 shape = RoundedCornerShape(14.dp),
             ) {
                 Text("Nghe thử giọng nói")
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+            Text(
+                text = "Bộ nhớ cục bộ (chạy nhanh không cần AI)",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            VoiceToggle(
+                title = "Ghi nhớ lệnh hay dùng",
+                subtitle = "Lặp lại lệnh quen thuộc ngay trên máy (kể cả khi mất mạng). Luôn bỏ qua thao tác nhạy cảm và tự quên khi màn hình đổi.",
+                checked = draft.localCacheEnabled,
+                onChange = { draft = draft.copy(localCacheEnabled = it) },
+            )
+            OutlinedButton(
+                onClick = {
+                    clearingCache = true
+                    onClearLocalCache { ok ->
+                        clearingCache = false
+                        cacheMessage = if (ok) "Đã xóa bộ nhớ cục bộ." else "Không xóa được bộ nhớ cục bộ."
+                    }
+                },
+                enabled = !clearingCache,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+            ) {
+                Text(if (clearingCache) "Đang xóa..." else "Xóa toàn bộ lệnh đã ghi nhớ")
+            }
+            cacheMessage?.let { message ->
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
             }
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)

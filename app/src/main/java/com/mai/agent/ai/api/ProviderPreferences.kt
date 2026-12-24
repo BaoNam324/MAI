@@ -12,6 +12,8 @@ data class SavedProviderSettings(
     val openAiModel: String = "gpt-4o-mini",
     val claudeApiKey: String = "",
     val claudeModel: String = ClaudeApiProvider.DEFAULT_MODEL,
+    /** Local Action Cache: chạy lại lệnh quen thuộc ngay trên máy, không gọi AI. */
+    val localCacheEnabled: Boolean = true,
 )
 
 class ProviderPreferences(context: Context) {
@@ -27,6 +29,7 @@ class ProviderPreferences(context: Context) {
         openAiModel = prefs.getString("openai_model", "gpt-4o-mini") ?: "gpt-4o-mini",
         claudeApiKey = prefs.getString("claude_api_key", "") ?: "",
         claudeModel = prefs.getString("claude_model", ClaudeApiProvider.DEFAULT_MODEL) ?: ClaudeApiProvider.DEFAULT_MODEL,
+        localCacheEnabled = prefs.getBoolean("local_cache_enabled", true),
     )
 
     fun save(settings: SavedProviderSettings) {
@@ -39,6 +42,7 @@ class ProviderPreferences(context: Context) {
             .putString("openai_model", settings.openAiModel.trim().ifBlank { "gpt-4o-mini" })
             .putString("claude_api_key", settings.claudeApiKey.trim())
             .putString("claude_model", settings.claudeModel.trim().ifBlank { ClaudeApiProvider.DEFAULT_MODEL })
+            .putBoolean("local_cache_enabled", settings.localCacheEnabled)
             .apply()
     }
 }
