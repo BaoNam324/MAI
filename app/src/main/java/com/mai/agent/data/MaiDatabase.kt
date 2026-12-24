@@ -71,7 +71,7 @@ abstract class MaiDatabase : RoomDatabase() {
                     context.applicationContext,
                     MaiDatabase::class.java,
                     DB_NAME,
-                ).fallbackToDestructiveMigration(dropAllTables = true)
+                ).fallbackToDestructiveMigration()
                     .build()
                     .also { INSTANCE = it }
             }

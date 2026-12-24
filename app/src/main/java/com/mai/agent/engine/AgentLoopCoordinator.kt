@@ -6,6 +6,7 @@ import com.mai.agent.ai.AiRequest
 import com.mai.agent.ai.AiStreamEvent
 import com.mai.agent.ai.schema.ActionEnvelope
 import com.mai.agent.ai.schema.BatchOutcome
+import com.mai.agent.ai.schema.EnvelopeStatus
 import com.mai.agent.ai.schema.PlanFollowUp
 import com.mai.agent.ai.schema.decidePlanFollowUp
 import com.mai.agent.ai.schema.shouldRecordPlan

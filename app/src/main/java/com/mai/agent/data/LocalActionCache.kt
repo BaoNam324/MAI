@@ -4,6 +4,7 @@ import com.mai.agent.ai.schema.ActionEnvelope
 import com.mai.agent.ai.schema.MaiJson
 import com.mai.agent.ai.schema.ScreenSnapshot
 import com.mai.agent.ai.schema.isSafeToCacheNow
+import com.mai.agent.ai.schema.touchesUiNodes
 
 /**
  * Local Action Cache — lưu chuỗi hành động đã chạy thành công vào Room để lần sau
