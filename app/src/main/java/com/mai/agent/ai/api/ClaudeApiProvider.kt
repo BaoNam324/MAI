@@ -68,7 +68,7 @@ class ClaudeApiProvider(
             return@flow
         }
 
-        val model = modelProvider().trim().ifBlank { DEFAULT_MODEL }
+        val model = ModelDefaults.claude(modelProvider())
 
         val userPrompt = buildString {
             append("Mục tiêu người dùng: ").append(request.userGoal).append("\n\n")
@@ -86,9 +86,10 @@ class ClaudeApiProvider(
 
         val payload = buildJsonObject {
             put("model", model)
-            put("max_tokens", 4096)
+            // Đủ chỗ cho cả phần suy luận lẫn JSON hành động.
+            put("max_tokens", 8192)
             put("stream", true)
-            put("temperature", 0.1)
+            // Không gửi temperature: các model Claude sau Opus 4.6 trả lỗi 400.
             put("system", SystemPrompts.CORE_SCHEMA_PROMPT)
             put("messages", buildJsonArray {
                 addJsonObject {
@@ -173,7 +174,7 @@ class ClaudeApiProvider(
     }.flowOn(Dispatchers.IO)
 
     companion object {
-        const val DEFAULT_MODEL = "claude-sonnet-4-20250514"
+        const val DEFAULT_MODEL = ModelDefaults.CLAUDE
         const val DEFAULT_BASE_URL = "https://api.anthropic.com/v1"
 
         internal fun extractClaudeDelta(rawSseJson: String): String? = runCatching {

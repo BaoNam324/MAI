@@ -6,6 +6,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicBoolean
 
 data class PendingConfirmation(
@@ -19,7 +20,9 @@ data class PendingConfirmation(
  * 1) Instant Emergency Stop (overlay button, hardware key, or user touch).
  * 2) Explicit user confirmation before high-risk/sensitive actions execute.
  */
-class SafetyGuardrail {
+class SafetyGuardrail(
+    private val confirmationTimeoutMs: Long = DEFAULT_CONFIRMATION_TIMEOUT_MS,
+) {
     private val stoppedFlag = AtomicBoolean(false)
     private val _emergencyStopped = MutableStateFlow(false)
     val emergencyStopped: StateFlow<Boolean> = _emergencyStopped.asStateFlow()
@@ -69,7 +72,9 @@ class SafetyGuardrail {
         )
 
         return try {
-            deferred.await() && !isStopped()
+            // Fail-closed: không ai trả lời trong thời hạn thì coi như từ chối.
+            val answer = withTimeoutOrNull(confirmationTimeoutMs) { deferred.await() }
+            answer == true && !isStopped()
         } finally {
             _pendingConfirmation.value = null
             if (activeDeferred === deferred) activeDeferred = null
@@ -80,5 +85,9 @@ class SafetyGuardrail {
         activeDeferred?.complete(approved)
         activeDeferred = null
         _pendingConfirmation.value = null
+    }
+
+    companion object {
+        const val DEFAULT_CONFIRMATION_TIMEOUT_MS = 60_000L
     }
 }

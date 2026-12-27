@@ -93,3 +93,37 @@ fun shouldRecordPlan(
     visionActive: Boolean,
 ): Boolean =
     !visionActive && outcome.failureMessage == null && !outcome.abortedBySafety && plan.isSafeToCacheNow()
+
+/**
+ * Chọn kế hoạch được phép lưu cache cho CẢ lượt chạy. Chỉ lưu khi lượt chạy gồm đúng
+ * 1 batch hành động và không lỗi: chạy lại 1 batch giữa chừng của tác vụ nhiều bước sẽ
+ * làm sai thứ tự hoặc lặp vô hạn.
+ */
+class CacheCandidate<S> {
+    private var batches = 0
+    private var screen: S? = null
+    private var plan: ActionEnvelope? = null
+    private var clean = true
+
+    fun onBatch(screenBefore: S, executed: ActionEnvelope, outcome: BatchOutcome, visionActive: Boolean) {
+        if (outcome.failureMessage != null || outcome.abortedBySafety) clean = false
+        if (executed.actions.all { it is DoneAction }) return
+        batches++
+        if (shouldRecordPlan(executed, outcome, visionActive)) {
+            screen = screenBefore
+            plan = executed.copy(status = EnvelopeStatus.DONE)
+        }
+    }
+
+    /** Lượt chạy đã có thao tác từ cache: không lưu gì thêm. */
+    fun discard() {
+        clean = false
+    }
+
+    /** Gọi khi mục tiêu đã hoàn thành. */
+    fun result(): Pair<S, ActionEnvelope>? {
+        val s = screen ?: return null
+        val p = plan ?: return null
+        return if (clean && batches == 1) s to p else null
+    }
+}

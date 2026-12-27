@@ -16,6 +16,8 @@ import com.mai.agent.ai.schema.WebhookAction
 import com.mai.agent.engine.accessibility.CompressedTreeSnapshot
 import com.mai.agent.engine.accessibility.EventDrivenWaiter
 import com.mai.agent.engine.safety.SafetyGuardrail
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -27,6 +29,8 @@ data class BatchExecutionResult(
     val finishedSummary: String? = null,
     val failureMessage: String? = null,
 )
+
+private enum class StepResult { OK, FAILED, BLOCKED }
 
 sealed interface EngineExecutionState {
     data object Idle : EngineExecutionState
@@ -66,19 +70,15 @@ class ActionBatchExecutor(
 
         var completed = 0
         for ((index, action) in actions.withIndex()) {
+            // Lượt chạy bị hủy (lệnh mới / dừng khẩn cấp) thì không chạy thêm bước nào.
+            currentCoroutineContext().ensureActive()
             if (safetyGuardrail.isStopped()) {
                 _state.value = EngineExecutionState.EmergencyStopped
                 return BatchExecutionResult(completed, actions.size, abortedBySafety = true)
             }
 
             val targetLabel = resolveLabel(action, tree)
-            val approved = safetyGuardrail.approveIfNeeded(
-                envelope = envelope,
-                action = action,
-                currentPackage = tree.snapshot.packageName,
-                targetNodeLabel = targetLabel,
-            )
-            if (!approved) {
+            if (!approve(envelope, action, tree, targetLabel)) {
                 _state.value = EngineExecutionState.EmergencyStopped
                 return BatchExecutionResult(completed, actions.size, abortedBySafety = true)
             }
@@ -92,8 +92,12 @@ class ActionBatchExecutor(
                 return BatchExecutionResult(completed, actions.size, finishedSummary = action.summary)
             }
 
-            val succeeded = executeSingleWithFallback(action, tree)
-            if (!succeeded) {
+            val stepResult = executeSingleWithFallback(envelope, action, tree)
+            if (stepResult == StepResult.BLOCKED) {
+                _state.value = EngineExecutionState.EmergencyStopped
+                return BatchExecutionResult(completed, actions.size, abortedBySafety = true)
+            }
+            if (stepResult == StepResult.FAILED) {
                 val msg = "Không thể thực hiện bước ${index + 1}: $label"
                 _state.value = EngineExecutionState.Error(msg)
                 return BatchExecutionResult(completed, actions.size, failureMessage = msg)
@@ -110,26 +114,44 @@ class ActionBatchExecutor(
         return BatchExecutionResult(completed, actions.size, finishedSummary = summary)
     }
 
-    private suspend fun executeSingleWithFallback(
+    private suspend fun approve(
+        envelope: ActionEnvelope,
         action: AgentAction,
         tree: CompressedTreeSnapshot,
+        targetLabel: String,
     ): Boolean {
-        val primaryOk = executeSingle(action, tree)
-        if (primaryOk) return true
+        // Xét cả app lúc chụp cây lẫn app đang mở THẬT (bước trước có thể đã mở app ngân hàng).
+        val livePackage = service.rootInActiveWindow?.packageName?.toString()
+        return safetyGuardrail.approveIfNeeded(
+            envelope = envelope,
+            action = action,
+            currentPackage = listOfNotNull(tree.snapshot.packageName, livePackage).distinct().joinToString(" "),
+            targetNodeLabel = targetLabel,
+        )
+    }
 
-        // 1) Explicit AI-provided fallback
+    private suspend fun executeSingleWithFallback(
+        envelope: ActionEnvelope,
+        action: AgentAction,
+        tree: CompressedTreeSnapshot,
+    ): StepResult {
+        if (executeSingle(action, tree)) return StepResult.OK
+
+        // 1) Explicit AI-provided fallback — cũng phải qua SafetyGuardrail như hành động chính.
         action.fallback?.let { fb ->
-            if (executeSingle(fb, tree)) return true
+            if (!approve(envelope, fb, tree, resolveLabel(fb, tree))) return StepResult.BLOCKED
+            if (executeSingle(fb, tree)) return StepResult.OK
         }
 
         // 2) Automatic coordinate fallback when DirectNode click fails
         if (action is ClickNodeAction) {
             val ref = tree.nodeRefs[action.nodeId]
             if (ref != null) {
-                return gestureFallbackExecutor.tap(ref.centerXNorm, ref.centerYNorm)
+                val tapped = gestureFallbackExecutor.tap(ref.centerXNorm, ref.centerYNorm)
+                return if (tapped) StepResult.OK else StepResult.FAILED
             }
         }
-        return false
+        return StepResult.FAILED
     }
 
     private suspend fun executeSingle(
@@ -182,7 +204,18 @@ class ActionBatchExecutor(
         is ClickNodeAction -> tree.nodeRefs[action.nodeId]?.label.orEmpty()
         is SetTextAction -> tree.nodeRefs[action.nodeId]?.label.orEmpty()
         is IntentAction -> "${action.action} ${action.target.orEmpty()}".trim()
+        is TapXyAction -> labelAt(action.x, action.y, tree)
+        is SwipeXyAction -> labelAt(action.x1, action.y1, tree)
         else -> ""
+    }
+
+    /** Nhãn của node nhỏ nhất nằm dưới điểm chạm, để từ khóa nhạy cảm vẫn áp dụng cho tap_xy. */
+    private fun labelAt(xNorm: Int, yNorm: Int, tree: CompressedTreeSnapshot): String {
+        val (px, py) = gestureFallbackExecutor.toScreenPx(xNorm, yNorm)
+        return tree.nodeRefs.values
+            .filter { it.label.isNotBlank() && it.bounds.contains(px, py) }
+            .minByOrNull { it.bounds.width().toLong() * it.bounds.height() }
+            ?.label.orEmpty()
     }
 
     private fun describeAction(action: AgentAction, targetLabel: String): String = when (action) {

@@ -10,6 +10,9 @@ import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
 import com.mai.agent.engine.AgentLoopCoordinator
 import com.mai.agent.engine.AgentRunUiState
+import com.mai.agent.engine.accessibility.AgentAccessibilityService
+import com.mai.agent.engine.safety.PendingConfirmation
+import com.mai.agent.engine.safety.SafetyGuardrail
 import com.mai.agent.voice.VoicePhase
 import com.mai.agent.voice.VoicePreferences
 import com.mai.agent.voice.VoiceSessionController
@@ -36,6 +39,7 @@ class MaiOverlayController(
     private val voice: VoiceSessionController,
     private val coordinator: AgentLoopCoordinator,
     private val prefs: VoicePreferences,
+    private val guardrail: SafetyGuardrail? = (context as? AgentAccessibilityService)?.safetyGuardrail,
 ) {
     private val windowManager =
         context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -45,6 +49,7 @@ class MaiOverlayController(
     private var glow: EdgeGlowView? = null
     private var chip: StatusChipView? = null
     private var bar: CommandBarView? = null
+    private var confirmation: ConfirmationView? = null
 
     private var started = false
 
@@ -59,6 +64,10 @@ class MaiOverlayController(
             combine(voice.uiState, coordinator.uiState) { v, a -> v to a }
                 .collect { (voiceState, agentState) -> render(voiceState, agentState) }
         }
+        // Hộp xác nhận phải nổi trên app đang được điều khiển, không chỉ trong app MAI.
+        scope.launch {
+            guardrail?.pendingConfirmation?.collect { showConfirmation(it) }
+        }
     }
 
     fun stop() {
@@ -69,10 +78,36 @@ class MaiOverlayController(
         removeView(chip)
         removeView(bar)
         removeView(orb)
+        removeView(confirmation)
+        confirmation = null
         glow = null
         chip = null
         bar = null
         orb = null
+    }
+
+    private fun showConfirmation(pending: PendingConfirmation?) {
+        removeView(confirmation)
+        confirmation = null
+        if (pending == null) return
+
+        val view = ConfirmationView(
+            context = context,
+            pending = pending,
+            onAllow = { guardrail?.resolveConfirmation(true) },
+            onDeny = { guardrail?.resolveConfirmation(false) },
+        )
+        val params = WindowManager.LayoutParams(
+            (screenWidth - dp(32)).coerceAtLeast(dp(240)),
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            PixelFormat.TRANSLUCENT,
+        ).apply { gravity = Gravity.CENTER }
+        if (addViewSafely(view, params)) {
+            confirmation = view
+            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        }
     }
 
     fun reloadPreferences() {
@@ -269,5 +304,5 @@ class MaiOverlayController(
         get() = context.resources.displayMetrics.heightPixels
 
     private fun dp(value: Int): Int =
-        (value * context.resources.displayMetrics.density).toInt()
+        (value * resources.displayMetrics.density).toInt()
 }
