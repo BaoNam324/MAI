@@ -167,10 +167,12 @@ class AgslOrbRenderer : OrbRenderer {
         phase: VoicePhase,
         timeNanos: Long,
     ) {
-        shader.setUniform("uEnergy", energy)
-        shader.setUniform("uTime", timeNanos / 1_000_000_000f)
-        shader.setUniform("uPhase", phase.ordinal.toFloat())
-        shader.setUniform("uSize", width.toFloat(), height.toFloat())
+        // RuntimeShader (API 33+) dùng setFloatUniform, không có setUniform.
+        // AGSL khai báo: uniform float uEnergy/uTime/uPhase và uniform vec2 uSize.
+        shader.setFloatUniform("uEnergy", energy)
+        shader.setFloatUniform("uTime", timeNanos / 1_000_000_000f)
+        shader.setFloatUniform("uPhase", phase.ordinal.toFloat())
+        shader.setFloatUniform("uSize", width.toFloat(), height.toFloat())
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
     }
 }

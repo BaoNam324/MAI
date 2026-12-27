@@ -31,10 +31,43 @@ jobs:
           gradle-version: '8.10.2'
 
       - name: Run Unit Tests
-        run: gradle testDebugUnitTest --stacktrace
+        id: unit_tests
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          gradle testDebugUnitTest --stacktrace --console=plain 2>&1 | tee unit-test-output.log
+
+      - name: Report unit test failures as annotations
+        if: steps.unit_tests.outcome == 'failure'
+        run: |
+          # Surface the compiler/test errors as check-run annotations so the
+          # failure is readable without downloading the log archive.
+          python3 - <<'PY'
+          import re, pathlib, sys
+          text = pathlib.Path("unit-test-output.log").read_text(errors="replace")
+          lines = text.splitlines()
+          interesting = []
+          for i, line in enumerate(lines):
+              if re.search(r"(^e: |error: |FAILED|What went wrong|Caused by:|^> Task .* FAILED|Unresolved reference|Compilation error|Tests? .* failed)", line):
+                  interesting.extend(lines[i:i + 3])
+          # de-duplicate, keep order
+          seen, uniq = set(), []
+          for l in interesting:
+              if l not in seen:
+                  seen.add(l); uniq.append(l)
+          if not uniq:
+              uniq = lines[-40:]
+          for l in uniq[:45]:
+              print("::error::" + l.replace("%", "%25").replace("\r", ""))
+          print("::error::TOTAL_MATCHED_LINES=%d" % len(uniq))
+          PY
+
+      - name: Fail job if unit tests failed
+        if: steps.unit_tests.outcome == 'failure'
+        run: exit 1
 
       - name: Build Debug APK
-        run: gradle assembleDebug --stacktrace
+        run: gradle assembleDebug --stacktrace --console=plain 2>&1 | tee assemble-output.log
 
       - name: Upload Debug APK Artifact
         uses: actions/upload-artifact@v4

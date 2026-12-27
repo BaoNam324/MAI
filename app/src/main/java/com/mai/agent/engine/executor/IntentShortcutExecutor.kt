@@ -86,10 +86,13 @@ class IntentShortcutExecutor(
         val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val apps = pm.queryIntentActivities(launcherIntent, 0)
         val lowerQuery = query.lowercase()
-        val match = apps.firstOrNull { resolve ->
-            val label = resolve.loadLabel(pm)?.toString()?.lowercase().orEmpty()
-            label == lowerQuery || label.contains(lowerQuery)
-        } ?: return false
+        val labelled = apps.map { it to it.loadLabel(pm)?.toString()?.lowercase().orEmpty() }
+        // Ưu tiên khớp chính xác để "zalo" không mở nhầm "ZaloPay".
+        val match = (
+            labelled.firstOrNull { it.second == lowerQuery }
+                ?: labelled.firstOrNull { it.second.startsWith("$lowerQuery ") }
+                ?: labelled.firstOrNull { it.second.contains(lowerQuery) }
+            )?.first ?: return false
 
         val launch = pm.getLaunchIntentForPackage(match.activityInfo.packageName) ?: return false
         return startSafely(launch)

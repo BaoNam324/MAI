@@ -3,7 +3,9 @@ package com.mai.agent.engine.vision
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.media.projection.MediaProjectionConfig
 import android.media.projection.MediaProjectionManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
@@ -43,7 +45,13 @@ class VisionCaptureActivity : ComponentActivity() {
             finishQuietly()
             return
         }
-        consentLauncher.launch(manager.createScreenCaptureIntent())
+        // Android 14+ cho chọn "1 ứng dụng"; MAI cần thấy toàn màn hình để bấm đúng chỗ.
+        val captureIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
+        } else {
+            manager.createScreenCaptureIntent()
+        }
+        consentLauncher.launch(captureIntent)
     }
 
     @Suppress("DEPRECATION")

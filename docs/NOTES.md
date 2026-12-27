@@ -45,6 +45,29 @@
    - **Quyền & quyền riêng tư:** chỉ khai báo `FOREGROUND_SERVICE_MEDIA_PROJECTION`, không cần runtime permission riêng. Ảnh chỉ tồn tại trong RAM lượt chạy, chỉ gửi tới Provider đang cấu hình; khi dùng Web Bridge (không hỗ trợ Vision) thì `need_vision` sẽ hạ cấp thành thông báo yêu cầu đổi Provider thay vì treo vòng lặp.
    - **Bẫy:** đừng gọi `stopService(FGS)` trong `onProjectionReady` — `ScreenCaptureSession.stopProjection()` chỉ tắt FGS khi thật sự có projection cũ, nếu không sẽ giết chính service vừa start.
 
+7. **Local Action Cache (`data/`) — nhớ lệnh để chạy <0.5s không cần AI:**
+   - Khóa cache là câu lệnh đã chuẩn hóa (`commandKey`: viết thường, gộp khoảng trắng, bỏ dấu câu và cụm thức tỉnh *"mai ơi"/"ok mai"/"trợ lý mai"…* có kiểm tra ranh giới từ, **giữ nguyên dấu tiếng Việt**). Câu chỉ toàn từ nhiễu ("mai", "um", "ok") trả khóa rỗng → không bao giờ đụng tới cache.
+   - Chữ ký màn hình (`screenSignature`) là băm **FNV-1a 32-bit** của `packageName|activityName|id:role:label;…` — **cố tình không đưa tọa độ x/y và `generation` vào chữ ký** để bàn phím bung ra hay layout xê dịch vài pixel không làm cache mất tác dụng. Đổi lại, mọi bước khi chạy lại vẫn đi qua `SafetyGuardrail` như thường.
+   - `packageName == "unknown"` (không đọc được cửa sổ nào) hoặc cây UI rỗng (Canvas/Game/WebView custom) → **không đọc và không ghi cache**, nếu không một chữ ký rỗng sẽ khớp với mọi màn hình.
+   - Kế hoạch **đụng node** (`click_node` / `set_text` / `scroll_node`, kể cả khi nằm trong `fallback`) chỉ chạy lại được khi chữ ký trùng khít; kế hoạch thuần **intent / system_control / global_action** chạy lại được ở bất kỳ màn hình nào đọc được package thật (ví dụ "mở YouTube").
+   - Fail-closed về an toàn: **không lưu và không chạy lại** kế hoạch `risk == high`, hành động `confirm == true`, `webhook`, kế hoạch rỗng; dòng cũ trong DB vi phạm các luật này bị xóa ngay khi chạm tới.
+   - Kế hoạch chạy lỗi → xóa khỏi cache rồi **để AI làm lại trong cùng turn** (không `continue` để khỏi đốt mất 1 turn trong giới hạn `maxTurns`).
+   - Gói tin vào `runCatching` quanh mọi thao tác cache: DB hỏng không bao giờ được làm hỏng lượt chạy.
+   - Giới hạn tài nguyên: TTL 30 ngày + tối đa 200 dòng (`trimOldest` dùng `DELETE … NOT IN (SELECT … LIMIT n)` của SQLite, chạy được từ API 26). Toàn bộ I/O nằm trong coroutine của `AgentLoopCoordinator` (`Dispatchers.Default`), **không** chạm Main Thread.
+   - **R8/ProGuard:** `app/proguard-rules.pro` phải giữ `@androidx.room.Entity`, `@androidx.room.Dao`, lớp con `RoomDatabase` và các model `ai.schema.**`, nếu không bản release minify sẽ mất serializer hoặc crash khi mở DB.
+
+8. **Bẫy biên dịch thực tế (repo từng KHÔNG build được cho tới 24/12/2026 — đừng lặp lại):**
+   - **Version catalog accessor dùng dấu CHẤM, không dùng gạch ngang.** Alias `androidx-lifecycle-runtime-ktx` trong `gradle/libs.versions.toml` được Gradle phơi ra thành `libs.androidx.lifecycle.runtime.ktx`. Viết `libs.androidx.lifecycle.runtime-ktx` sẽ bị Kotlin hiểu là **phép trừ** `runtime - ktx` và báo lỗi khó hiểu: *"None of the following candidates is applicable because of receiver type mismatch"* kèm gợi ý `BigInteger.minus`.
+   - **`Room 2.6.1` KHÔNG có `fallbackToDestructiveMigration(dropAllTables = true)`** — tham số đó chỉ có từ Room 2.7.0. Dùng `fallbackToDestructiveMigration()` trơn.
+   - **`androidx.core.graphics.toBitmap()` KHÔNG tồn tại cho `android.media.Image`.** Phải tự chuyển `RGBA_8888` → `ARGB_8888`. Và **đừng dùng `copyPixelsFromBuffer()` trực tiếp**: buffer là thứ tự byte R,G,B,A còn Bitmap `ARGB_8888` trên máy little-endian mong đợi B,G,R,A — copy thẳng sẽ **đảo kênh đỏ và lam** (ảnh ra xanh đỏ lẫn lộn). Phải ghép int `(a shl 24) or (r shl 16) or (g shl 8) or b` rồi `setPixels()`.
+   - **`MediaProjection.createVirtualDisplay` có `flags` đứng TRƯỚC `surface`:** `(name, width, height, densityDpi, flags, surface, callback, handler)`. Đảo hai tham số này sẽ không biên dịch được (báo *Argument type mismatch* `Int` ↔ `Surface?`).
+   - **`RuntimeShader` (API 33+) KHÔNG có `setUniform()`** — API đúng là `setFloatUniform(name, value)` / `setFloatUniform(name, v1, v2)` / `setIntUniform` / `setColorUniform`. AGSL khai báo `uniform vec2 uSize;` thì khớp với overload 2 tham số float.
+   - **Hằng số của `android.speech.RecognizerIntent` có đuôi `_MILLIS`, không phải `_MS`:** `EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS`, `EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS`.
+   - **`androidx.activity` 1.9.3 đổi chữ ký `onRequestPermissionsResult`** thành `(Int, Array<String>, IntArray, Int)` — thêm tham số `deviceId` và `Array<String>` (invariant) thay vì `Array<out String>`. Override kiểu cũ sẽ báo *"overrides nothing"*. **Cách sạch: dùng Activity Result API** (`registerForActivityResult(ActivityResultContracts.RequestPermission())`) như `MainActivity` đang làm.
+   - **Extension function phải import tường minh.** `isSafeToCacheNow()` / `touchesUiNodes()` nằm khác package thì `import com.mai.agent.ai.schema.touchesUiNodes`, nếu không sẽ *"Unresolved reference"*.
+   - **Đừng tin unit test chưa từng chạy.** `VisionScalePolicyTest` có 2 assertion sai ngay từ lúc viết (`targetSize(1080,1920)` bị đòi giữ nguyên dù cạnh dài 1920 > 1080) và nằm im cho tới lần build đầu tiên. **Bật CI sớm** — `docs/ci/build-apk.yml` cần được copy sang `.github/workflows/build-apk.yml` thì GitHub Actions mới chạy.
+   - **Mẹo đọc log CI khi môi trường bị chặn `blob.core.windows.net`:** cho bước build chạy với `continue-on-error: true` rồi dùng workflow command `::error::<dòng lỗi>` để đẩy lỗi compile/test thành *check-run annotation*, đọc lại được qua `gh api repos/<owner>/<repo>/check-runs/<job_id>/annotations`.
+
 ---
 
 ## 3. Ghi chú cho Web Account Session Bridge (`ai/web/`)

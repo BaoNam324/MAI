@@ -11,25 +11,27 @@ import android.media.ImageReader
 import android.media.projection.MediaProjection
 import android.os.Build
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.Looper
 import android.util.DisplayMetrics
 import android.view.WindowManager
-import androidx.core.graphics.toBitmap
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.ByteArrayOutputStream
-import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 
 /**
  * Session chụp màn hình dùng MediaProjection, gắn với 1 lượt chạy của AgentLoopCoordinator:
  *
  * 1) `requestProjection(context)` mở [VisionCaptureActivity] xin người dùng đồng ý.
  * 2) [VisionForegroundService] giữ FGS type mediaProjection rồi nạp projection vào đây.
- * 3) `capture()` tạo ImageReader + VirtualDisplay theo [VisionScalePolicy],
- *    chờ frame đầu, nén JPEG 80% trên Dispatchers.Default, trả về bytes.
+ * 3) `capture()` lấy frame mới nhất từ MỘT VirtualDisplay dùng chung cả phiên
+ *    (Android 14+ chỉ cho gọi createVirtualDisplay 1 lần trên mỗi MediaProjection),
+ *    nén JPEG 80% trên Dispatchers.Default, trả về bytes.
  * 4) `stop()` giải phóng projection + FGS khi lượt chạy kết thúc (finally).
  *
  * Ảnh chỉ tồn tại trong RAM của lượt chạy và chỉ được gửi tới Provider đang cấu hình.
@@ -38,6 +40,14 @@ object ScreenCaptureSession {
 
     private const val CONSENT_TIMEOUT_MS = 120_000L
     private const val FIRST_FRAME_TIMEOUT_MS = 3_000L
+
+    /** Bảo vệ display / reader / frame. `awaitNanos` nhả khóa nên stop() không bị chặn. */
+    private val frameLock = ReentrantLock()
+    private val frameArrived = frameLock.newCondition()
+    private var virtualDisplay: VirtualDisplay? = null
+    private var reader: ImageReader? = null
+    private var latestImage: Image? = null
+    private var frameThread: HandlerThread? = null
 
     @Volatile
     private var projection: MediaProjection? = null
@@ -80,8 +90,9 @@ object ScreenCaptureSession {
         projection = newProjection
         val callback = object : MediaProjection.Callback() {
             override fun onStop() {
-                // Người dùng thu hồi từ thanh trạng thái, hoặc stop() chủ động.
-                stopProjection()
+                // Người dùng thu hồi từ thanh trạng thái. Callback của phiên cũ có thể
+                // đến muộn nên chỉ dọn khi đúng là projection này.
+                if (projection === newProjection) stopProjection()
             }
         }
         runCatching {
@@ -117,14 +128,18 @@ object ScreenCaptureSession {
         permissionDeferred = null
     }
 
-    @Synchronized
     private fun stopProjection() {
-        val active = projection
-        projection = null
+        val active = frameLock.withLock {
+            val current = projection
+            projection = null
+            releaseDisplayLocked()
+            frameArrived.signalAll()
+            current
+        }
+        // Chỉ tắt FGS khi thật sự có projection cũ đang sống;
+        // tránh giết service vừa start trong onProjectionReady().
         if (active != null) {
             runCatching { active.stop() }
-            // Chỉ tắt FGS khi thật sự có projection cũ đang sống;
-            // tránh giết service vừa start trong onProjectionReady().
             appContext?.let { contextApp ->
                 runCatching {
                     contextApp.stopService(Intent(contextApp, VisionForegroundService::class.java))
@@ -141,55 +156,82 @@ object ScreenCaptureSession {
         if (outWidth <= 0 || outHeight <= 0) return null
 
         val density = context.resources.displayMetrics.densityDpi
-        val handler = Handler(Looper.getMainLooper())
-        val reader = ImageReader.newInstance(outWidth, outHeight, PixelFormat.RGBA_8888, 2)
-
-        try {
-            val display: VirtualDisplay = activeProjection.createVirtualDisplay(
-                "mai-vision-capture",
-                outWidth,
-                outHeight,
-                density,
-                reader.surface,
-                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-                null,
-                handler,
-            ) ?: return null
-
-            try {
-                val image = waitForFirstFrame(reader, handler) ?: return null
-                try {
-                    val bitmap: Bitmap = image.toBitmap()
-                    val bytes = ByteArrayOutputStream().use { output ->
-                        bitmap.compress(Bitmap.CompressFormat.JPEG, VisionScalePolicy.JPEG_QUALITY, output)
-                        output.toByteArray()
-                    }
-                    bitmap.recycle()
-                    return bytes
-                } finally {
-                    image.close()
-                }
-            } finally {
-                runCatching { display.release() }
+        val bitmap = frameLock.withLock {
+            if (projection !== activeProjection) return null
+            ensureDisplayLocked(activeProjection, outWidth, outHeight, density)
+            var remaining = TimeUnit.MILLISECONDS.toNanos(FIRST_FRAME_TIMEOUT_MS)
+            while (latestImage == null && projection === activeProjection && remaining > 0L) {
+                remaining = frameArrived.awaitNanos(remaining)
             }
-        } finally {
-            runCatching { reader.close() }
+            latestImage?.let { imageToBitmap(it) }
+        } ?: return null
+
+        return ByteArrayOutputStream().use { output ->
+            bitmap.compress(Bitmap.CompressFormat.JPEG, VisionScalePolicy.JPEG_QUALITY, output)
+            bitmap.recycle()
+            output.toByteArray()
         }
     }
 
-    private fun waitForFirstFrame(reader: ImageReader, handler: Handler): Image? {
-        val latch = CountDownLatch(1)
-        val captured = arrayOfNulls<Image>(1)
-        reader.setOnImageAvailableListener({ availableReader ->
-            if (captured[0] == null) {
-                val latest = availableReader.acquireLatestImage()
-                if (latest != null) {
-                    captured[0] = latest
-                    latch.countDown()
-                }
-            }
-        }, handler)
-        return if (latch.await(FIRST_FRAME_TIMEOUT_MS, TimeUnit.MILLISECONDS)) captured[0] else null
+    private fun ensureDisplayLocked(active: MediaProjection, width: Int, height: Int, density: Int) {
+        val current = reader
+        if (virtualDisplay != null && current != null && current.width == width && current.height == height) return
+
+        val thread = frameThread ?: HandlerThread("mai-vision").also {
+            it.start()
+            frameThread = it
+        }
+        val handler = Handler(thread.looper)
+        val next = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 3)
+        next.setOnImageAvailableListener({ onFrame(it) }, handler)
+
+        current?.setOnImageAvailableListener(null, null)
+        latestImage?.close()
+        latestImage = null
+        reader = next
+
+        val display = virtualDisplay
+        if (display == null) {
+            // Thứ tự tham số: (name, width, height, densityDpi, flags, surface, callback, handler).
+            virtualDisplay = active.createVirtualDisplay(
+                "mai-vision-capture",
+                width,
+                height,
+                density,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                next.surface,
+                null,
+                handler,
+            )
+        } else {
+            // Xoay màn hình: đổi kích thước display cũ thay vì tạo display mới.
+            display.resize(width, height, density)
+            display.setSurface(next.surface)
+        }
+        current?.close()
+    }
+
+    /** Luôn giữ lại frame mới nhất; màn hình đứng yên thì frame cũ vẫn đúng. */
+    private fun onFrame(source: ImageReader) {
+        frameLock.withLock {
+            if (source !== reader) return
+            val next = runCatching { source.acquireLatestImage() }.getOrNull() ?: return
+            latestImage?.close()
+            latestImage = next
+            frameArrived.signalAll()
+        }
+    }
+
+    private fun releaseDisplayLocked() {
+        runCatching { virtualDisplay?.release() }
+        virtualDisplay = null
+        reader?.setOnImageAvailableListener(null, null)
+        runCatching { latestImage?.close() }
+        latestImage = null
+        runCatching { reader?.close() }
+        reader = null
+        frameThread?.quitSafely()
+        frameThread = null
     }
 
     private fun realDisplaySize(context: Context): Pair<Int, Int> {
@@ -218,4 +260,45 @@ object ScreenCaptureSession {
         val metrics = context.resources.displayMetrics
         return metrics.widthPixels to metrics.heightPixels
     }
+
+    /**
+     * Chuyển [Image] (PixelFormat.RGBA_8888 từ ImageReader) sang Bitmap ARGB_8888.
+     *
+     * `androidx.core.graphics.toBitmap()` KHÔNG tồn tại cho `android.media.Image`
+     * nên phải tự đọc từng điểm ảnh. Cũng không thể dùng `copyPixelsFromBuffer()`
+     * trực tiếp: buffer là thứ tự byte RGBA còn Bitmap ARGB_8888 trên little-endian
+     * mong đợi B,G,R,A — copy thẳng sẽ làm đảo kênh đỏ và lam.
+     */
+    private fun imageToBitmap(image: Image): Bitmap? {
+        val plane = image.planes.firstOrNull() ?: return null
+        val width = image.width
+        val height = image.height
+        val pixelStride = plane.pixelStride
+        val rowStride = plane.rowStride
+        if (width <= 0 || height <= 0 || pixelStride < 4 || rowStride <= 0) return null
+
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val buffer = plane.buffer
+        buffer.rewind()
+
+        val rowBytes = ByteArray(rowStride)
+        val rowPixels = IntArray(width)
+        for (y in 0 until height) {
+            val readable = minOf(rowStride, buffer.remaining())
+            if (readable < pixelStride) break
+            buffer.get(rowBytes, 0, readable)
+            for (x in 0 until width) {
+                val offset = x * pixelStride
+                if (offset + 3 >= readable) break
+                val r = rowBytes[offset].toInt() and 0xFF
+                val g = rowBytes[offset + 1].toInt() and 0xFF
+                val b = rowBytes[offset + 2].toInt() and 0xFF
+                val a = rowBytes[offset + 3].toInt() and 0xFF
+                rowPixels[x] = (a shl 24) or (r shl 16) or (g shl 8) or b
+            }
+            bitmap.setPixels(rowPixels, 0, width, 0, y, width, 1)
+        }
+        return bitmap
+    }
+
 }

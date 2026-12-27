@@ -43,6 +43,12 @@ class GestureFallbackExecutor(
         return dispatch(GestureDescription.Builder().addStroke(stroke).build())
     }
 
+    /** Đổi toạ độ chuẩn hóa 0..1000 sang pixel (dùng để soi nhãn nút trước khi bấm). */
+    fun toScreenPx(xNorm: Int, yNorm: Int): Pair<Int, Int> {
+        val (w, h) = screenSizeProvider()
+        return denormalize(xNorm, w).toInt() to denormalize(yNorm, h).toInt()
+    }
+
     private suspend fun dispatch(gesture: GestureDescription): Boolean =
         suspendCancellableCoroutine { cont ->
             val accepted = service.dispatchGesture(

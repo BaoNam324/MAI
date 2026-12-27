@@ -96,9 +96,10 @@ class OpenAiCompatibleProvider(
         }
 
         val payload = buildJsonObject {
-            put("model", settings.openAiModel)
+            put("model", ModelDefaults.openAi(settings.openAiModel, baseUrl))
             put("stream", true)
-            put("temperature", 0.1)
+            // Model suy luận của OpenAI từ chối temperature khác mặc định.
+            if (!ModelDefaults.isOpenAiHost(baseUrl)) put("temperature", 0.1)
             put("messages", buildJsonArray {
                 addJsonObject {
                     put("role", "system")

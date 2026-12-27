@@ -97,14 +97,16 @@ class GeminiApiProvider(
                 }
             })
             put("generationConfig", buildJsonObject {
-                put("temperature", 0.1)
                 put("responseMimeType", "application/json")
             })
         }.toString()
 
-        val url = "https://generativelanguage.googleapis.com/v1beta/models/${settings.geminiModel}:streamGenerateContent?alt=sse&key=${settings.geminiApiKey}"
+        val model = ModelDefaults.gemini(settings.geminiModel)
+        val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:streamGenerateContent?alt=sse"
         val httpReq = Request.Builder()
             .url(url)
+            // API key đặt ở header để không lọt vào URL / log.
+            .header("x-goog-api-key", settings.geminiApiKey.trim())
             .post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
             .build()
 

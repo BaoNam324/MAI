@@ -74,6 +74,7 @@ class MainActivity : ComponentActivity() {
                             app.updateVoiceSettings(updated)
                         },
                         onTestVoice = { app.voice.speakTest() },
+                        onClearLocalCache = { onDone -> app.localCacheControl.clearAll(onDone) },
                     )
                 }
             }

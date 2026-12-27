@@ -5,6 +5,9 @@ import com.mai.agent.ai.schema.AgentAction
 import com.mai.agent.ai.schema.ClickNodeAction
 import com.mai.agent.ai.schema.IntentAction
 import com.mai.agent.ai.schema.RiskLevel
+import com.mai.agent.ai.schema.SetTextAction
+import com.mai.agent.ai.schema.SwipeXyAction
+import com.mai.agent.ai.schema.TapXyAction
 import com.mai.agent.ai.schema.WebhookAction
 
 data class SafetyAssessment(
@@ -19,7 +22,7 @@ data class SafetyAssessment(
 object SensitiveActionDetector {
 
     private val sensitivePackages = listOf(
-        "momo", "zalopay", "vnpay", "vietcombank", "techcombank", "mbmobile",
+        "momo", "zalopay", "vnpay", "vietcombank", "com.vcb", "vietinbank", "techcombank", "mbmobile",
         "bidv", "acb", "tpb", "vpbank", "vib", "sacombank", "shopeepay",
         "paypal", "banking", "wallet",
     )
@@ -30,6 +33,9 @@ object SensitiveActionDetector {
         "transfer", "pay now", "checkout", "confirm payment", "delete forever",
         "factory reset",
     )
+
+    /** Khớp NGUYÊN nhãn để không bắt nhầm "Đã gửi", "Đã xóa gần đây"... */
+    private val sensitiveExactLabels = setOf("gửi", "send", "xóa", "xoá", "delete")
 
     fun assess(
         envelope: ActionEnvelope,
@@ -51,16 +57,23 @@ object SensitiveActionDetector {
         }
 
         val lowerPkg = currentPackage.lowercase()
-        if (sensitivePackages.any { lowerPkg.contains(it) } && action is ClickNodeAction) {
+        if (sensitivePackages.any { lowerPkg.contains(it) } && action.actsOnScreen()) {
             return SafetyAssessment(true, "Đang thao tác trên ứng dụng tài chính/ngân hàng ($currentPackage).")
         }
 
         val lowerLabel = targetNodeLabel.lowercase()
         val matchedKeyword = sensitiveKeywords.firstOrNull { lowerLabel.contains(it) }
-        if (matchedKeyword != null) {
+        if (matchedKeyword != null || lowerLabel.trim() in sensitiveExactLabels) {
             return SafetyAssessment(true, "Phát hiện nút nhạy cảm \"$targetNodeLabel\".")
         }
 
         return SafetyAssessment(false, "")
+    }
+
+    /** Thao tác có thể kích hoạt nút trên màn hình (kể cả bấm/vuốt theo toạ độ). */
+    private fun AgentAction.actsOnScreen(): Boolean = when (this) {
+        is ClickNodeAction, is TapXyAction, is SwipeXyAction -> true
+        is SetTextAction -> submit
+        else -> false
     }
 }
