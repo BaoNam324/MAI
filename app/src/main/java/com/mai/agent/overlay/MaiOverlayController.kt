@@ -304,5 +304,5 @@ class MaiOverlayController(
         get() = context.resources.displayMetrics.heightPixels
 
     private fun dp(value: Int): Int =
-        (value * resources.displayMetrics.density).toInt()
+        (value * context.resources.displayMetrics.density).toInt()
 }
